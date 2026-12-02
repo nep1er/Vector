@@ -241,12 +241,17 @@ public partial class MainWindow : Window
         MainContent.Margin = new Thickness(0);
         PageHeader.Visibility = Visibility.Collapsed;
         ProjectsItems.Visibility = EmptyState.Visibility = StatusMessage.Visibility = Visibility.Collapsed;
-        SectionContent.Content = new ProjectView(_api, LogoutAsync, id, task, BackToProjects);
-        SectionContent.Visibility = Visibility.Visible;
+        GlobalPageScroll.Visibility = Visibility.Collapsed;
+        SectionContent.Content = null;
+        ProjectContent.Content = new ProjectView(_api, LogoutAsync, id, task, BackToProjects);
+        ProjectContent.Visibility = Visibility.Visible;
     }
 
     private void RestoreShell()
     {
+        ProjectContent.Content = null;
+        ProjectContent.Visibility = Visibility.Collapsed;
+        GlobalPageScroll.Visibility = Visibility.Visible;
         GlobalSidebar.Visibility = Visibility.Visible;
         SidebarColumn.Width = new GridLength(264);
         MainContent.Margin = new Thickness(48,40,48,64);

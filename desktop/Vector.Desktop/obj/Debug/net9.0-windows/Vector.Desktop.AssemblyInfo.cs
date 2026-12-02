@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Vector.Desktop")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+105b619960a06159ae0aa4e48ef90e85db0b00d9")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+cd8fa149e62da29ba473465eeb5ddaf6d3a5ce05")]
 [assembly: System.Reflection.AssemblyProductAttribute("Vector.Desktop")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Vector.Desktop")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

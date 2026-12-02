@@ -197,7 +197,7 @@
 
         <!-- Широкая страница проектов: отступы 48 px, как .wide-page в Web. -->
         <Grid Grid.Column="1" Background="{DynamicResource Brush.Background}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer x:Name="GlobalPageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <Grid HorizontalAlignment="Stretch" Margin="0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -302,6 +302,7 @@
                     </Grid>
                 </Grid>
             </ScrollViewer>
+            <ContentControl x:Name="ProjectContent" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
         </Grid>
 
         <Popup x:Name="UserPopup" PlacementTarget="{Binding ElementName=ProfileButton}" Placement="Top" VerticalOffset="-8" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">

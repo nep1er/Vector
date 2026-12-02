@@ -1,0 +1,9 @@
+# Visual Studio and WPF build output
+**/bin/
+**/obj/
+**/.vs/
+*.user
+*.suo
+*.userosscache
+*.rsuser
+*.sln.docstates

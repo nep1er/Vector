@@ -19,6 +19,18 @@ internal sealed class VectorApi
     public string BaseUrl { get; } = (Environment.GetEnvironmentVariable("VECTOR_API_URL") ?? "http://localhost:5000").TrimEnd('/');
     public string? Token { get; set; }
 
+    public async Task DownloadAsync(string path, string destination)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, BaseUrl + path);
+        if (!string.IsNullOrWhiteSpace(Token))
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
+        using var response = await Http.SendAsync(request);
+        if (!response.IsSuccessStatusCode)
+            throw new ApiException((int)response.StatusCode, $"Ошибка скачивания ({(int)response.StatusCode})");
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        await File.WriteAllBytesAsync(destination, bytes);
+    }
+
     public async Task<T> RequestAsync<T>(HttpMethod method, string path, object? body = null, bool authorized = true)
     {
         using var request = new HttpRequestMessage(method, BaseUrl + path);

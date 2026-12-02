@@ -3,6 +3,14 @@
   "WorkspaceRootPath": "E:\\Vector\\desktop\\Vector.Desktop\\",
   "Documents": [
     {
+      "AbsoluteMoniker": "D:0:0:{404B2047-2F1D-4D19-9D17-D81FEE133F99}|Vector.Desktop.csproj|e:\\vector\\desktop\\vector.desktop\\controls\\projectview.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{404B2047-2F1D-4D19-9D17-D81FEE133F99}|Vector.Desktop.csproj|solutionrelative:controls\\projectview.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{404B2047-2F1D-4D19-9D17-D81FEE133F99}|Vector.Desktop.csproj|e:\\vector\\desktop\\vector.desktop\\controls\\friendsview.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{404B2047-2F1D-4D19-9D17-D81FEE133F99}|Vector.Desktop.csproj|solutionrelative:controls\\friendsview.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
       "AbsoluteMoniker": "D:0:0:{404B2047-2F1D-4D19-9D17-D81FEE133F99}|Vector.Desktop.csproj|e:\\vector\\desktop\\vector.desktop\\mainwindow.xaml.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
       "RelativeMoniker": "D:0:0:{404B2047-2F1D-4D19-9D17-D81FEE133F99}|Vector.Desktop.csproj|solutionrelative:mainwindow.xaml.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
     },
@@ -18,32 +26,55 @@
       "DocumentGroups": [
         {
           "DockedWidth": 200,
-          "SelectedChildIndex": 1,
+          "SelectedChildIndex": 0,
           "Children": [
             {
               "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "ProjectView.cs",
+              "DocumentMoniker": "E:\\Vector\\desktop\\Vector.Desktop\\Controls\\ProjectView.cs",
+              "RelativeDocumentMoniker": "Controls\\ProjectView.cs",
+              "ToolTip": "E:\\Vector\\desktop\\Vector.Desktop\\Controls\\ProjectView.cs",
+              "RelativeToolTip": "Controls\\ProjectView.cs",
+              "ViewState": "AgIAALIAAAAAAAAAAAAtwLkAAAAuAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-26T09:58:17.989Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
               "DocumentIndex": 1,
+              "Title": "FriendsView.cs",
+              "DocumentMoniker": "E:\\Vector\\desktop\\Vector.Desktop\\Controls\\FriendsView.cs",
+              "RelativeDocumentMoniker": "Controls\\FriendsView.cs",
+              "ToolTip": "E:\\Vector\\desktop\\Vector.Desktop\\Controls\\FriendsView.cs",
+              "RelativeToolTip": "Controls\\FriendsView.cs",
+              "ViewState": "AgIAAAUAAAAAAAAAAAAqwAoAAABYAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-26T07:16:52.384Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 3,
               "Title": "MainWindow.xaml",
               "DocumentMoniker": "E:\\Vector\\desktop\\Vector.Desktop\\MainWindow.xaml",
               "RelativeDocumentMoniker": "MainWindow.xaml",
               "ToolTip": "E:\\Vector\\desktop\\Vector.Desktop\\MainWindow.xaml",
               "RelativeToolTip": "MainWindow.xaml",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.003549|",
-              "WhenOpened": "2026-11-25T06:53:06.115Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-25T06:53:06.115Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 0,
+              "DocumentIndex": 2,
               "Title": "MainWindow.xaml.cs",
               "DocumentMoniker": "E:\\Vector\\desktop\\Vector.Desktop\\MainWindow.xaml.cs",
               "RelativeDocumentMoniker": "MainWindow.xaml.cs",
               "ToolTip": "E:\\Vector\\desktop\\Vector.Desktop\\MainWindow.xaml.cs",
               "RelativeToolTip": "MainWindow.xaml.cs",
-              "ViewState": "AgIAAAAAAAAAAAAAAAAAAA4AAAAtAAAAAAAAAA==",
+              "ViewState": "AgIAAA8AAAAAAAAAAAAiwCEAAAAvAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-11-25T06:53:02.227Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-11-25T06:53:02.227Z"
             }
           ]
         }
