@@ -114,6 +114,7 @@ export default function TodoPage() {
   return (
     <ProjectShell
       projectId={pid}
+      graph={{ projectTitle: project.title, root: path[0], currentId: todo.id }}
       crumbs={crumbs}
       participants={participants}
       canInvite={can('ADMIN')}

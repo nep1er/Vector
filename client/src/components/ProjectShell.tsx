@@ -5,6 +5,8 @@ import Avatar from './Avatar';
 import Icon from './Icon';
 import Dropdown from './Dropdown';
 import Logo from './Logo';
+import ProjectGraph from './ProjectGraph';
+import type { ProjectGraphProps } from './ProjectGraph';
 import ProjectExtensionsMenu from './extensions/ProjectExtensionsMenu';
 import ThemeSwitcher from './ThemeSwitcher';
 
@@ -24,6 +26,7 @@ interface Props {
   canManage: boolean;
   /** Кнопка «Фильтры» с выпадающим меню */
   filterSlot?: ReactNode;
+  graph?: Omit<ProjectGraphProps, 'projectId'>;
   /** Кнопка «Смещение сроков» (волшебная кнопка RoadMap) */
   onShift?: () => void;
   /** Кнопка «Дашборд» (только руководителям) */
@@ -87,6 +90,7 @@ export default function ProjectShell(p: Props) {
         </div>
 
         <div className="rail-section rail-bottom">
+          {p.projectId && p.graph && <ProjectGraph {...p.graph} key={p.projectId} projectId={p.projectId} />}
           {p.filterSlot}
           {p.projectId && <ProjectExtensionsMenu projectId={p.projectId} />}
           {p.onDashboard && (

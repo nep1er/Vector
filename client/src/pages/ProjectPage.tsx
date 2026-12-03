@@ -136,6 +136,7 @@ export default function ProjectPage() {
   return (
     <ProjectShell
       projectId={pid}
+      graph={{ projectTitle: project.title, root, currentId: current.id }}
       crumbs={crumbs}
       participants={participants}
       canInvite={can('ADMIN')}
