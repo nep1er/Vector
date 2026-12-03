@@ -139,12 +139,11 @@ export default function ProjectPage() {
       crumbs={crumbs}
       participants={participants}
       canInvite={can('ADMIN')}
-      canAddTask={can('WRITE') || can('EXECUTE')}
       canSettings
       canManage={can('ADMIN')}
       onParticipants={() => setSettingsTab('members')}
       onAddMember={() => setShowAddMember(true)}
-      onAddTask={() => setShowCreate(true)}
+      onAddTask={can('WRITE') || can('EXECUTE') ? () => setShowCreate(true) : undefined}
       onSettings={() => setSettingsTab('general')}
       onShift={() => setShowShift(true)}
       onDashboard={can('EXECUTE') ? () => navigate(`/projects/${pid}/dashboard`) : undefined}

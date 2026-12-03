@@ -1,0 +1,63 @@
+/* Веб-интерфейс использует цвета из общих токенов Vector. */
+:root {
+  --font-size-xl: 1.875rem;
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 10px;
+  --layout-content-max-width: 1140px;
+  --color-control-border: var(--color-border-strong);
+  --color-warning: var(--color-text-muted);
+  --color-chart-open: #9a806d;
+  --timeline-text: var(--sidebar-text);
+  --timeline-muted: var(--sidebar-muted);
+  --kanban-canvas: var(--color-bg);
+  --kanban-column: var(--color-surface);
+  --kanban-outline: var(--color-border-strong);
+  --kanban-heading: var(--sidebar-active);
+  --kanban-heading-text: var(--sidebar-text);
+  --kanban-card: var(--color-input);
+  --kanban-late-text: var(--color-danger);
+}
+
+:root[data-theme='dark'] {
+  --color-chart-open: #b49b87;
+  --kanban-column: var(--color-surface-2);
+  --kanban-heading: var(--sidebar-bg);
+  --kanban-card: var(--color-border);
+  --kanban-late-text: var(--color-accent-text);
+}
+
+:root[data-theme='plain-light'] {
+  color-scheme: light;
+  --color-chart-open: #666666;
+  --timeline-text: var(--color-text);
+  --timeline-muted: var(--color-text-muted);
+  --kanban-heading: var(--color-hover);
+  --kanban-heading-text: var(--color-text);
+  --kanban-card: var(--color-surface-2);
+}
+
+:root[data-theme='plain-dark'] {
+  --color-chart-open: #9e9e9e;
+  --kanban-column: var(--color-surface-2);
+  --kanban-outline: #303030;
+  --kanban-heading: var(--sidebar-bg);
+  --kanban-card: var(--color-hover);
+  --kanban-late-text: var(--color-accent-text);
+}
+
+:root[data-theme='plain-dark'] .tile-big,
+:root[data-theme='plain-dark'] .home-search {
+  background-color: var(--color-surface-2);
+  border-color: #363636;
+}
+
+:root[data-theme='plain-dark'] .tile-big:hover {
+  background-color: var(--color-hover);
+  border-color: var(--color-border);
+}
+
+:root[data-theme='plain-dark'] .tile-big:hover::after,
+:root[data-theme='plain-dark'] .tile-big:focus-visible::after {
+  background: transparent;
+}

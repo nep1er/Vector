@@ -161,7 +161,7 @@ export default function DashboardPage() {
         <div className="dsh-col">
           <section className="dsh-card">
             <h2>Просроченные {tasks.overdue > 0 && <span className="dsh-badge bad">{tasks.overdue}</span>}</h2>
-            {data.overdue_list.length === 0 ? <p className="muted">Просрочек нет 🎉</p> : (
+            {data.overdue_list.length === 0 ? <p className="muted">Просроченных задач нет.</p> : (
               <ul className="dsh-list">
                 {data.overdue_list.map((t) => (
                   <li key={t.id}><Link to={link(t)}>{t.title}</Link><span className="late">{t.days_late} {daysWord(t.days_late ?? 0)}</span></li>

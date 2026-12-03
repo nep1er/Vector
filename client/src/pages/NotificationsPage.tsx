@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useOutletContext } from 'react-router-dom';
 import { api } from '../api';
 import Icon from '../components/Icon';
 import Modal from '../components/Modal';
@@ -16,35 +16,40 @@ const CATEGORY: Record<NotificationCategory, { label: string; hint: string }> = 
   SYSTEM: { label: 'Расширения и модерация', hint: 'Проверка ваших расширений, баны, отключение расширений в проектах' },
 };
 
-/** Текст и ссылка уведомления по его типу и payload. */
-function describe(n: AppNotification): { text: string; to?: string } {
+function describe(n: AppNotification): { title: string; detail?: string; to?: string } {
   const p = n.payload;
   switch (n.type) {
     case 'PROJECT_INVITATION':
-      return { text: `${p.inviter_name} приглашает вас в проект «${p.project_title}»` };
+      return {
+        title: `Приглашение в «${p.project_title}»`,
+        detail: p.inviter_name,
+        to: n.invitation_status === 'ACCEPTED' ? `/projects/${p.project_id}` : undefined,
+      };
     case 'CARD_COMMENT':
-      return { text: `${p.author_name} прокомментировал карточку «${p.card_title}»`, to: p.todo_id ? `/projects/${p.project_id}/todo/${p.todo_id}?card=${p.card_id}` : `/projects/${p.project_id}` };
+      return {
+        title: `Комментарий к «${p.card_title}»`,
+        detail: p.author_name,
+        to: p.todo_id ? `/projects/${p.project_id}/todo/${p.todo_id}?card=${p.card_id}` : `/projects/${p.project_id}`,
+      };
     case 'TASK_STATUS_CHANGED':
-      return { text: `${p.actor_name} изменил статус задачи «${p.task_title}» на «${p.status_name}»`, to: `/projects/${p.project_id}` };
+      return { title: `«${p.task_title}» · ${p.status_name}`, detail: p.actor_name, to: `/projects/${p.project_id}` };
     case 'FRIEND_REQUEST':
-      return { text: `${p.from_username} хочет добавить вас в друзья` };
+      return { title: `Заявка в друзья · ${p.from_username}`, to: n.friend_state === 'ACCEPTED' ? '/friends' : undefined };
     case 'FRIEND_ACCEPTED':
-      return { text: `${p.username} принял вашу заявку в друзья` };
+      return { title: 'Заявка в друзья принята', detail: p.username, to: '/friends' };
     case 'EXTENSION_DISABLED':
-      return { text: `Расширение «${p.extension_name}» отключено в проекте «${p.project_title}»${p.reason ? `: ${p.reason}` : ''}`, to: `/projects/${p.project_id}` };
+      return { title: `«${p.extension_name}» отключено в «${p.project_title}»`, detail: p.reason, to: `/projects/${p.project_id}` };
     case 'EXTENSION_BAN':
-      return { text: p.banned ? `Вам закрыта публикация расширений. Причина: ${p.reason}` : 'Ограничение на публикацию расширений снято', to: '/extensions' };
+      return { title: p.banned ? 'Публикация расширений ограничена' : 'Публикация расширений снова доступна', detail: p.banned ? p.reason : undefined, to: '/extensions' };
     case 'EXTENSION_REVIEW': {
       const what = `«${p.extension_name}»${p.version ? ` ${p.version}` : ''}`;
-      const text =
-        p.kind === 'SUBMITTED' ? `Новая версия расширения ${what} ждёт проверки`
-        : p.kind === 'APPROVED' ? `Ваше расширение ${what} одобрено и доступно в каталоге`
-        : p.kind === 'REJECTED' ? `Ваше расширение ${what} отклонено: ${p.note}`
-        : `Ваше расширение ${what} удалено модератором: ${p.note}`;
-      return { text, to: '/extensions' };
+      const state = p.kind === 'SUBMITTED' ? 'На проверке'
+        : p.kind === 'APPROVED' ? 'Одобрено'
+        : p.kind === 'REJECTED' ? 'Отклонено' : 'Удалено модератором';
+      return { title: `${what} · ${state}`, detail: p.note, to: '/extensions' };
     }
     default:
-      return { text: 'Новое уведомление' };
+      return { title: 'Новое уведомление' };
   }
 }
 
@@ -60,224 +65,299 @@ const dayLabel = (iso: string) => {
 const isActionable = (n: AppNotification) =>
   (n.type === 'PROJECT_INVITATION' && n.invitation_status === 'PENDING') || (n.type === 'FRIEND_REQUEST' && n.friend_state === 'PENDING');
 
+function resultLabel(n: AppNotification) {
+  if (isActionable(n)) return undefined;
+  if (n.type === 'FRIEND_REQUEST') return n.friend_state === 'ACCEPTED' ? 'Вы теперь друзья' : 'Заявка обработана';
+  if (n.type !== 'PROJECT_INVITATION') return undefined;
+  if (n.invitation_status === 'ACCEPTED') return 'Приглашение принято';
+  if (n.invitation_status === 'CANCELED') return 'Приглашение отозвано';
+  return 'Приглашение отклонено';
+}
+
+const FOLDERS = [{ id: 'main', label: 'Входящие' }, { id: 'hidden', label: 'Скрытые' }] as const;
+const VIEWS = [
+  { id: 'all', label: 'Все' },
+  { id: 'unread', label: 'Непрочитанные' },
+  { id: 'action', label: 'Требуют ответа' },
+] as const;
+type InboxView = (typeof VIEWS)[number]['id'];
+const CATEGORY_ICON = { INVITES: 'user-plus', ROADMAP: 'roadmap', TODO: 'tasks', CARD: 'tasks', SYSTEM: 'puzzle' } as const;
+
 export default function NotificationsPage() {
-  const [folder, setFolder] = useState<'main' | 'hidden'>('main');
+  const updateSidebar = useOutletContext<((count: number) => void) | undefined>();
+  const [folder, setFolder] = useState<(typeof FOLDERS)[number]['id']>('main');
+  const [view, setView] = useState<InboxView>('all');
   const [items, setItems] = useState<AppNotification[]>([]);
   const [counts, setCounts] = useState({ count: 0, hidden: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [busyId, setBusyId] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const listSelection = useRef<HTMLButtonElement>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const [list, c] = await Promise.all([api.notifications.list(folder), api.notifications.unreadCount()]);
-      setItems(list);
-      setCounts(c);
-      setError('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось загрузить уведомления');
-    } finally {
-      setLoading(false);
-    }
-  }, [folder]);
+  const refresh = () => setRevision((value) => value + 1);
 
   useEffect(() => {
-    setLoading(true);
-    load();
-  }, [load]);
+    if (selectedId !== null && backButton.current?.getClientRects().length) backButton.current.focus();
+  }, [selectedId]);
 
-  const act = async (id: number, action: () => Promise<unknown>) => {
-    setBusyId(id);
+  useEffect(() => {
+    let active = true;
+    Promise.all([api.notifications.list(folder), api.notifications.unreadCount()])
+      .then(([list, unread]) => {
+        if (!active) return;
+        setItems(list);
+        setCounts(unread);
+        updateSidebar?.(unread.count);
+      })
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : 'Не удалось загрузить уведомления');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [folder, revision, updateSidebar]);
+
+  const changeFolder = (next: typeof folder) => {
+    if (folder === next) return;
+    setItems([]);
+    setLoading(true);
+    setError('');
+    setView('all');
+    setSelectedId(null);
+    setFolder(next);
+  };
+
+  const act = async (action: () => Promise<unknown>) => {
+    setBusy(true);
     setError('');
     try {
       await action();
-      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Операция не выполнена');
     } finally {
-      setBusyId(null);
+      setBusy(false);
+      refresh();
     }
   };
 
-  const urgent = items.filter(isActionable);
-  const rest = items.filter((n) => !isActionable(n));
-  const groups = useMemo(() => {
-    const m = new Map<string, AppNotification[]>();
-    for (const n of rest) {
-      const k = dayLabel(n.created_at);
-      m.set(k, [...(m.get(k) ?? []), n]);
+  const answer = (n: AppNotification, accepted: boolean) => act(async () => {
+    if (n.type === 'FRIEND_REQUEST') {
+      await (accepted ? api.friends.accept(n.payload.friend_id) : api.friends.remove(n.payload.friend_id));
+    } else {
+      await (accepted ? api.invitations.accept(n.payload.invitation_id) : api.invitations.decline(n.payload.invitation_id));
     }
-    return [...m.entries()];
-  }, [rest]);
-  const unreadHere = items.filter((n) => !n.is_read).length;
+    await api.notifications.markRead(n.id);
+  });
 
-  const readBtn = (n: AppNotification, busy: boolean) =>
-    !n.is_read && (
-      <button className="icon-btn" title="Отметить прочитанным" aria-label="Отметить прочитанным" disabled={busy} onClick={() => act(n.id, () => api.notifications.markRead(n.id))}>
-        <Icon name="check" size={18} />
-      </button>
-    );
-  const delBtn = (n: AppNotification, busy: boolean) => (
-    <button className="icon-btn" title="Удалить" aria-label="Удалить уведомление" disabled={busy} onClick={() => act(n.id, () => api.notifications.remove(n.id))}>
-      <Icon name="close" size={18} />
-    </button>
-  );
+  const open = (n: AppNotification) => {
+    if (n.is_read) return;
+    api.notifications.markRead(n.id)
+      .then(() => {
+        setItems((current) => current.map((item) => item.id === n.id ? { ...item, is_read: true } : item));
+        return api.notifications.unreadCount();
+      })
+      .then((unread) => {
+        setCounts(unread);
+        updateSidebar?.(unread.count);
+      })
+      .catch(() => undefined);
+  };
+
+  const actionCount = items.filter(isActionable).length;
+  const unreadCount = items.filter((n) => !n.is_read).length;
+  const viewCounts = { all: items.length, unread: unreadCount, action: actionCount };
+  const groups = new Map<string, AppNotification[]>();
+  for (const n of items) {
+    if ((view === 'unread' && n.is_read) || (view === 'action' && !isActionable(n))) continue;
+    const label = isActionable(n) ? 'Требуют ответа' : dayLabel(n.created_at);
+    const group = groups.get(label);
+    if (group) group.push(n);
+    else groups.set(label, [n]);
+  }
+  const actionGroup = groups.get('Требуют ответа');
+  groups.delete('Требуют ответа');
+  const sections = actionGroup ? [['Требуют ответа', actionGroup] as const, ...groups] : [...groups];
+  const selected = items.find((n) => n.id === selectedId);
+  const content = selected && describe(selected);
+  const result = selected && resultLabel(selected);
 
   return (
-    <div className="wide-page notif-page">
-      <div className="page-head">
+    <div className="work-page notif-page">
+      <header className="work-heading">
         <h1>Уведомления</h1>
-        <div className="page-actions">
-          {unreadHere > 0 && (
-            <button className="btn btn-secondary" onClick={() => act(0, () => api.notifications.readAll(folder))}>
+        <button className="icon-btn inbox-settings" type="button" aria-label="Настройки уведомлений" title="Настройки уведомлений" onClick={() => setShowSettings(true)}>
+          <Icon name="settings" size={18} />
+        </button>
+      </header>
+
+      {error && (
+        <div className="notice notice-err" role="alert">
+          {error}{' '}
+          <button type="button" className="link-btn" onClick={() => { setError(''); refresh(); }}>Обновить</button>
+        </div>
+      )}
+
+      <div className={'inbox-workspace' + (selected ? ' has-selection' : '')}>
+        <div className="work-panel inbox-feed">
+          <div className="work-tabs" role="group" aria-label="Папки уведомлений">
+            {FOLDERS.map(({ id, label }) => {
+              const count = id === 'main' ? counts.count : counts.hidden;
+              return (
+                <button key={id} type="button" aria-pressed={folder === id} onClick={() => changeFolder(id)}>
+                  {label}
+                  {count > 0 && <span className="work-pill" aria-label={'Непрочитанных ' + count}>{count}</span>}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="work-toolbar panel-toolbar inbox-toolbar">
+            <label className="work-select">
+              <select aria-label="Показать уведомления" value={view} onChange={(e) => {
+                setSelectedId(null);
+                setView(e.target.value as InboxView);
+              }}>
+                {VIEWS.map(({ id, label }) => (
+                  <option key={id} value={id}>{label} ({viewCounts[id]})</option>
+                ))}
+              </select>
+              <Icon name="chevron-down" size={16} />
+            </label>
+            <button className="icon-btn inbox-bulk" type="button" aria-label="Отметить все прочитанными" title="Отметить все прочитанными"
+              onClick={() => act(() => api.notifications.readAll(folder))} disabled={loading || busy || unreadCount === 0}>
               <Icon name="check" size={18} />
-              Прочитать все
             </button>
-          )}
-          <button className="btn btn-secondary" onClick={() => setShowSettings(true)}>
-            <Icon name="settings" size={18} />
-            Настройки
-          </button>
-        </div>
-      </div>
+          </div>
 
-      <div className="seg notif-tabs" role="tablist">
-        <button role="tab" aria-selected={folder === 'main'} className={folder === 'main' ? 'on' : ''} onClick={() => setFolder('main')}>
-          Основные{counts.count > 0 ? ` · ${counts.count}` : ''}
-        </button>
-        <button role="tab" aria-selected={folder === 'hidden'} className={folder === 'hidden' ? 'on' : ''} onClick={() => setFolder('hidden')}>
-          Скрытые{counts.hidden > 0 ? ` · ${counts.hidden}` : ''}
-        </button>
-      </div>
-
-      {error && <div className="notice notice-err">{error}</div>}
-
-      {loading ? (
-        <div className="muted">Загрузка…</div>
-      ) : items.length === 0 ? (
-        <div className="empty">
-          <Icon name="bell" size={32} />
-          <h2>{folder === 'main' ? 'Нет уведомлений' : 'В скрытых пусто'}</h2>
-          {folder === 'main' && <p className="muted">Менее важные категории можно убрать в «Скрытые» в настройках.</p>}
-        </div>
-      ) : (
-        <>
-          {urgent.length > 0 && (
-            <section className="notif-urgent">
-              <h2>Требуют ответа <span className="tsection-count">{urgent.length}</span></h2>
-              <ul className="notif-list">
-                {urgent.map((n) => {
-                  const busy = busyId === n.id;
-                  const friend = n.type === 'FRIEND_REQUEST';
-                  return (
-                    <li key={n.id} className="notif notif-big unread">
-                      <span className="notif-ico"><Icon name={friend ? 'user-plus' : 'folder'} size={22} /></span>
-                      <div className="notif-main">
-                        <p>{describe(n).text}</p>
-                        <span className="muted">{dayLabel(n.created_at)}, {timeFmt.format(new Date(n.created_at))}</span>
-                      </div>
-                      <div className="notif-actions">
-                        <button
-                          className="btn btn-primary"
-                          disabled={busy}
-                          onClick={() => act(n.id, async () => { await (friend ? api.friends.accept(n.payload.friend_id) : api.invitations.accept(n.payload.invitation_id)); await api.notifications.markRead(n.id); })}
-                        >
-                          Принять
-                        </button>
-                        <button
-                          className="btn btn-secondary"
-                          disabled={busy}
-                          onClick={() => act(n.id, async () => { await (friend ? api.friends.remove(n.payload.friend_id) : api.invitations.decline(n.payload.invitation_id)); await api.notifications.markRead(n.id); })}
-                        >
-                          Отклонить
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-
-          {groups.map(([label, list]) => (
-            <section key={label} className="notif-day">
-              <h3>{label}</h3>
-              <ul className="notif-list">
-                {list.map((n) => {
-                  const { text, to } = describe(n);
-                  const busy = busyId === n.id;
-                  const note =
-                    n.type === 'FRIEND_REQUEST'
-                      ? n.friend_state === 'ACCEPTED' ? 'Вы теперь друзья' : 'Заявка обработана'
-                      : n.type === 'PROJECT_INVITATION'
-                        ? n.invitation_status === 'ACCEPTED' ? 'Приглашение принято' : n.invitation_status === 'CANCELED' ? 'Приглашение отозвано' : 'Приглашение отклонено'
-                        : null;
-                  return (
-                    <li key={n.id} className={n.is_read ? 'notif' : 'notif unread'}>
-                      <div className="notif-main">
-                        <p>{text}</p>
-                        <span className="muted">
-                          {timeFmt.format(new Date(n.created_at))} · <span className={`ncat ncat-${n.category.toLowerCase()}`}>{CATEGORY[n.category].label}</span>
-                          {note && ` · ${note}`}
-                        </span>
-                      </div>
-                      <div className="notif-actions">
-                        {n.type === 'PROJECT_INVITATION' && n.invitation_status === 'ACCEPTED' && (
-                          <Link className="btn btn-secondary" to={`/projects/${n.payload.project_id}`}>Открыть проект</Link>
-                        )}
-                        {(n.type === 'FRIEND_REQUEST' && n.friend_state === 'ACCEPTED') || n.type === 'FRIEND_ACCEPTED' ? (
-                          <Link className="btn btn-secondary" to="/friends">Друзья</Link>
-                        ) : null}
-                        {to && (
-                          <Link className="btn btn-secondary" to={to} onClick={() => !n.is_read && api.notifications.markRead(n.id).catch(() => undefined)}>
-                            Открыть
-                          </Link>
-                        )}
-                        {readBtn(n, busy)}
-                        {delBtn(n, busy)}
-                      </div>
-                    </li>
-                  );
-                })}
+          {loading ? (
+            <p className="work-empty muted" role="status">Загрузка уведомлений…</p>
+          ) : sections.length === 0 ? (
+            <div className="work-empty" role="status">
+              <span className="work-symbol"><Icon name="bell" size={22} /></span>
+              <h2>{view === 'unread' ? 'Непрочитанных нет' : view === 'action' ? 'Всё обработано' : 'Уведомлений пока нет'}</h2>
+              {view !== 'all' && <button className="link-btn" type="button" onClick={() => setView('all')}>Показать все</button>}
+            </div>
+          ) : sections.map(([label, list]) => (
+            <section key={label} className="inbox-group">
+              <h2>{label}</h2>
+              <ul className="inbox-list">
+                {list.map((n) => (
+                  <li key={n.id}>
+                    <button className={'inbox-preview' + (n.is_read ? '' : ' is-unread')} type="button"
+                      aria-current={selected?.id === n.id ? 'true' : undefined}
+                      onClick={(event) => {
+                        listSelection.current = event.currentTarget;
+                        setSelectedId(n.id);
+                      }}>
+                      <span className="inbox-icon"><Icon name={CATEGORY_ICON[n.category]} size={16} /></span>
+                      <span className="inbox-preview-title">
+                        {!n.is_read && <span className="visually-hidden">Непрочитано. </span>}
+                        {describe(n).title}
+                      </span>
+                      <time className="inbox-time" dateTime={n.created_at}>{timeFmt.format(new Date(n.created_at))}</time>
+                    </button>
+                  </li>
+                ))}
               </ul>
             </section>
           ))}
-        </>
-      )}
+        </div>
 
-      {showSettings && <SettingsModal onClose={() => setShowSettings(false)} onSaved={load} />}
+        <div className="work-panel inbox-detail-panel">
+          {selected && content ? (
+            <article className="inbox-reading" aria-labelledby="inbox-message-title">
+              <button ref={backButton} className="btn btn-quiet inbox-back" type="button" onClick={() => {
+                setSelectedId(null);
+                requestAnimationFrame(() => listSelection.current?.focus());
+              }}>К списку</button>
+              <div className="inbox-reading-meta">
+                <span className="inbox-icon"><Icon name={CATEGORY_ICON[selected.category]} size={20} /></span>
+                <div>
+                  <span>{CATEGORY[selected.category].label}</span>
+                  <time className="inbox-time" dateTime={selected.created_at}>
+                    {dayLabel(selected.created_at)} · {timeFmt.format(new Date(selected.created_at))}
+                  </time>
+                </div>
+              </div>
+
+              <h2 id="inbox-message-title">{content.title}</h2>
+              {content.detail && <p className="inbox-detail">{content.detail}</p>}
+              {result && <p className="inbox-note">{result}</p>}
+
+              <div className="inbox-reading-actions">
+                {isActionable(selected) ? (
+                  <>
+                    <button className="btn btn-primary" type="button" disabled={busy} onClick={() => answer(selected, true)}>Принять</button>
+                    <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => answer(selected, false)}>Отклонить</button>
+                  </>
+                ) : (
+                  <>
+                    {content.to && <Link className="btn btn-primary" to={content.to} onClick={() => open(selected)}>Открыть</Link>}
+                    {!selected.is_read && (
+                      <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => act(() => api.notifications.markRead(selected.id))}>
+                        Отметить прочитанным
+                      </button>
+                    )}
+                    <button className="icon-btn inbox-delete" type="button" title="Удалить уведомление" aria-label="Удалить уведомление" disabled={busy}
+                      onClick={() => act(() => api.notifications.remove(selected.id))}>
+                      <Icon name="trash" size={18} />
+                    </button>
+                  </>
+                )}
+              </div>
+            </article>
+          ) : (
+            <div className="work-empty inbox-no-selection">
+              <span className="work-symbol"><Icon name="bell" size={22} /></span>
+              <h2>Выберите уведомление</h2>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {showSettings && <SettingsModal onClose={() => setShowSettings(false)} onSaved={refresh} />}
     </div>
   );
 }
 
+
 function SettingsModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const [settings, setSettings] = useState<NotificationSetting[] | null>(null);
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     api.notifications.settings().then(setSettings).catch((e) => setError(e.message));
   }, []);
 
   const toggle = async (c: NotificationCategory, hidden: boolean) => {
-    setSettings((s) => s && s.map((x) => (x.category === c ? { ...x, hidden } : x)));
+    setSaving(true);
+    setError('');
     try {
       await api.notifications.saveSettings({ [c]: hidden });
+      setSettings((s) => s && s.map((x) => (x.category === c ? { ...x, hidden } : x)));
       onSaved();
-    } catch (e: any) {
-      setError(e.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось сохранить настройки');
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
     <Modal title="Настройки уведомлений" onClose={onClose}>
-      <p className="hint">Приходят все уведомления. Отключённые категории не шумят и не попадают в счётчик, а лежат во вкладке «Скрытые».</p>
+      <p className="hint">Выберите категории для вкладки «Входящие». Остальные будут доступны в «Скрытых».</p>
       {error && <div className="notice notice-err">{error}</div>}
       <ul className="notif-settings">
         {(settings ?? []).map((s) => (
           <li key={s.category}>
             <label>
-              <input type="checkbox" checked={!s.hidden} onChange={(e) => toggle(s.category, !e.target.checked)} />
+              <input type="checkbox" checked={!s.hidden} disabled={saving} onChange={(e) => toggle(s.category, !e.target.checked)} />
               <span>
                 <b>{CATEGORY[s.category].label}</b>
                 <small className="muted">{CATEGORY[s.category].hint}</small>

@@ -10,7 +10,7 @@ interface Props {
   /** right — панель справа от кнопки (для узкой панели слева), bottom — под кнопкой */
   placement?: 'right' | 'bottom';
   disabled?: boolean;
-  children: ReactNode;
+  children: ReactNode | ((close: () => void) => ReactNode);
 }
 
 /**
@@ -89,7 +89,7 @@ export default function Dropdown({
               : { top: pos.top, maxHeight: `calc(100vh - ${pos.top}px - 12px)` }),
           }}
         >
-          {children}
+          {typeof children === 'function' ? children(() => setOpen(false)) : children}
         </div>
       )}
     </span>

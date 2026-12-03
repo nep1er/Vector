@@ -50,17 +50,6 @@ export default function UserMenu() {
             </span>
             <ThemeSwitcher />
           </div>
-          <button className="menu-item" role="menuitem" disabled>
-            <Icon name="globe" />
-            Язык
-            <span className="chip">Скоро</span>
-          </button>
-          <button className="menu-item" role="menuitem" disabled>
-            <Icon name="help" />
-            Помощь
-            <span className="chip">Скоро</span>
-          </button>
-
           <div className="menu-sep" />
 
           <button
@@ -88,6 +77,7 @@ export default function UserMenu() {
           <span className="user-btn-name">{user.username}</span>
           <span className="user-btn-mail">{user.email}</span>
         </span>
+        <Icon name="chevron-down" size={16} />
       </button>
     </div>
   );

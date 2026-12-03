@@ -35,9 +35,8 @@ export default function MineTab({ me, onOpen, refreshKey, onChanged }: { me: Pla
   return (
     <>
       <div className="xp-toolbar">
-        <p className="xp-hint">Загрузите архив .zip: сервер проверит его, затем модератор одобрит версию.</p>
         <button className="btn btn-primary" disabled={!!me.ban} onClick={() => setUpload(true)}>
-          <Icon name="plus" size={16} /> Загрузить расширение
+          <Icon name="plus" size={16} /> Загрузить .zip
         </button>
       </div>
       {me.ban && <div className="notice notice-err">Вам закрыта публикация расширений. Причина: {me.ban.reason}. Аккаунт и проекты не затронуты.</div>}
@@ -46,7 +45,6 @@ export default function MineTab({ me, onOpen, refreshKey, onChanged }: { me: Pla
         <div className="xp-empty">
           <Icon name="puzzle" size={36} />
           <h3>Вы ещё ничего не публиковали</h3>
-          <p>Нажмите «Загрузить расширение», чтобы добавить первое.</p>
         </div>
       ) : (
         <ul className="xm-list">

@@ -9,13 +9,12 @@ import Modal from './Modal';
 
 interface Props {
   todoId: number;
+  title: string;
   columns: KanbanColumn[];
   /** WRITE (участник): перемещать карточки */
   canMove: boolean;
   /** EXECUTE (руководитель): создавать и менять колонки и карточки */
   canManage: boolean;
-  /** Сразу открыть форму новой колонки */
-  startAddingColumn?: boolean;
   /** Перезагрузить доску с сервера (после любого изменения) */
   onReload: () => Promise<void>;
   onOpenCard: (card: KanbanCard) => void;
@@ -33,13 +32,13 @@ const isOverdue = (c: KanbanCard) => c.status_id !== 1 && !!c.work_date && new D
  */
 const COLUMN_COLORS = ['#c0392b', '#e67e22', '#d9a21b', '#2f9e5b', '#1abc9c', '#4a8fd6', '#6c5ce7', '#b0529c', '#7f8c8d', '#2c3e50'];
 
-export default function KanbanBoard({ todoId, columns, canMove, canManage, startAddingColumn = false, onReload, onOpenCard, onError }: Props) {
+export default function KanbanBoard({ todoId, title, columns, canMove, canManage, onReload, onOpenCard, onError }: Props) {
   const [cols, setCols] = useState<KanbanColumn[]>(columns);
   const drag = useRef<Drag>(null);
   const [drop, setDrop] = useState<{ colId: number; index: number } | null>(null);
   const [colDrop, setColDrop] = useState<number | null>(null);
   const [adding, setAdding] = useState<number | null>(null);
-  const [addingColumn, setAddingColumn] = useState(startAddingColumn);
+  const [addingColumn, setAddingColumn] = useState(false);
   const [editingColumn, setEditingColumn] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<KanbanColumn | null>(null);
 
@@ -166,232 +165,235 @@ export default function KanbanBoard({ todoId, columns, canMove, canManage, start
   const toggleDone = (card: KanbanCard) => run(() => api.kanban.updateCardStatus(card.id, card.status_id === 1 ? 0 : 1));
 
   return (
-    <div className="kboard" onDragOver={onBoardDragOver} onDrop={onBoardDrop}>
-      {cols.map((col, ci) => (
-        <section
-          key={col.column_id}
-          data-col-id={col.column_id}
-          className={`kcol${col.column_color ? ' kcol-colored' : ''}${colDrop === ci ? ' kcol-drop-before' : ''}${colDrop === cols.length && ci === cols.length - 1 ? ' kcol-drop-after' : ''}`}
-          aria-label={`Колонка ${col.column_title}`}
-          style={col.column_color ? ({ '--kc': col.column_color } as CSSProperties) : undefined}
-        >
-          <header
-            className="kcol-head"
-            draggable={canManage && editingColumn !== col.column_id}
-            onDragStart={(e) => {
-              drag.current = { type: 'column', id: col.column_id };
-              e.dataTransfer.effectAllowed = 'move';
-              e.dataTransfer.setData('text/plain', `col-${col.column_id}`);
-            }}
-            onDragEnd={endDrag}
+    <>
+      <header className="kboard-head">
+        <h1>{title}</h1>
+        {canManage && (
+          <button type="button" className="btn btn-primary" aria-expanded={addingColumn} onClick={() => setAddingColumn(!addingColumn)}>
+            <Icon name="plus" size={16} />
+            Добавить колонку
+          </button>
+        )}
+      </header>
+      <div className="kboard" onDragOver={onBoardDragOver} onDrop={onBoardDrop}>
+        {cols.length === 0 && !addingColumn && <p className="kboard-empty">Колонок пока нет</p>}
+        {cols.map((col, ci) => (
+          <section
+            key={col.column_id}
+            data-col-id={col.column_id}
+            className={`kcol${colDrop === ci ? ' kcol-drop-before' : ''}${colDrop === cols.length && ci === cols.length - 1 ? ' kcol-drop-after' : ''}`}
+            aria-label={`Колонка ${col.column_title}`}
+            style={col.column_color ? ({ '--kc': col.column_color } as CSSProperties) : undefined}
           >
-            {editingColumn === col.column_id ? (
-              <input
-                className="kcol-title-input"
-                autoFocus
-                defaultValue={col.column_title}
-                maxLength={100}
-                aria-label="Название колонки"
-                onBlur={(e) => {
-                  const v = e.target.value.trim();
-                  setEditingColumn(null);
-                  if (v && v !== col.column_title) run(() => api.kanban.updateColumn(col.column_id, { title: v }));
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                  if (e.key === 'Escape') {
-                    (e.target as HTMLInputElement).value = col.column_title;
-                    (e.target as HTMLInputElement).blur();
-                  }
-                }}
-              />
-            ) : (
-              <h3
-                className="kcol-title"
-                title={canManage ? 'Нажмите, чтобы переименовать' : undefined}
-                onClick={() => canManage && setEditingColumn(col.column_id)}
-              >
-                {col.column_title}
-              </h3>
-            )}
-            <span className="kcol-count">{col.cards.length}</span>
-            {canManage && (
-              <span className="kcol-actions">
-                <Dropdown
-                  buttonClassName="icon-btn"
-                  ariaLabel="Цвет шапки колонки"
-                  title="Цвет шапки"
-                  button={<Icon name="theme" size={16} />}
-                >
-                  <div className="color-panel">
-                    <strong>Цвет шапки</strong>
-                    <div className="swatches">
-                      {COLUMN_COLORS.map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          className={col.column_color?.toLowerCase() === c ? 'swatch on' : 'swatch'}
-                          style={{ background: c }}
-                          aria-label={`Цвет ${c}`}
-                          onClick={() => run(() => api.kanban.updateColumn(col.column_id, { color: c }))}
-                        />
-                      ))}
-                    </div>
-                    <label className="color-custom">
-                      Свой цвет
-                      <input
-                        type="color"
-                        value={col.column_color ?? '#8a6a4a'}
-                        onChange={(e) => run(() => api.kanban.updateColumn(col.column_id, { color: e.target.value }))}
-                      />
-                    </label>
-                    <button type="button" className="btn btn-quiet" disabled={!col.column_color} onClick={() => run(() => api.kanban.updateColumn(col.column_id, { color: null }))}>
-                      По умолчанию
-                    </button>
-                  </div>
-                </Dropdown>
-                <button className="icon-btn" aria-label="Сдвинуть колонку влево" title="Влево" disabled={ci === 0} onClick={() => moveColumn(col, -1)}>
-                  ‹
-                </button>
-                <button
-                  className="icon-btn"
-                  aria-label="Сдвинуть колонку вправо"
-                  title="Вправо"
-                  disabled={ci === cols.length - 1}
-                  onClick={() => moveColumn(col, 1)}
-                >
-                  ›
-                </button>
-                <button className="icon-btn" aria-label={`Удалить колонку ${col.column_title}`} title="Удалить колонку" onClick={() => setDeleting(col)}>
-                  <Icon name="trash" size={16} />
-                </button>
-              </span>
-            )}
-          </header>
-
-          <div
-            className={`kcol-body${drop?.colId === col.column_id ? ' kcol-body-over' : ''}`}
-            onDragOver={(e) => onCardDragOver(e, col)}
-            onDrop={(e) => onCardDrop(e, col)}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop((d) => (d?.colId === col.column_id ? null : d));
-            }}
-          >
-            {col.cards.map((card, i) => (
-              <div key={card.id} className="kslot">
-                {drop?.colId === col.column_id && drop.index === i && <div className="kdrop-line" />}
-                <article
-                  data-card-id={card.id}
-                  className={`kcard${card.status_id === 1 ? ' kcard-done' : ''}`}
-                  draggable={canMove}
-                  tabIndex={0}
-                  onDragStart={(e) => {
-                    drag.current = { type: 'card', id: card.id, from: col.column_id };
-                    e.dataTransfer.effectAllowed = 'move';
-                    e.dataTransfer.setData('text/plain', `card-${card.id}`);
-                  }}
-                  onDragEnd={endDrag}
-                  onClick={() => onOpenCard(card)}
-                  onKeyDown={(e) => e.key === 'Enter' && onOpenCard(card)}
-                >
-                  {card.tags.length > 0 && (
-                    <div className="kcard-tags">
-                      {card.tags.map((t) => (
-                        <span key={t.id} className="kcard-tag" style={{ background: t.color_code }} title={t.name} />
-                      ))}
-                    </div>
-                  )}
-                  <div className="kcard-title-row">
-                    {canManage && (
-                      <input
-                        type="checkbox"
-                        className="kcard-check"
-                        checked={card.status_id === 1}
-                        aria-label="Выполнена"
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={() => toggleDone(card)}
-                      />
-                    )}
-                    <span className="kcard-title">{card.title}</span>
-                  </div>
-                  <div className="kcard-meta">
-                    {card.work_date && (
-                      <span className={isOverdue(card) ? 'kmeta kmeta-late' : 'kmeta'} title="Срок">
-                        {dateFmt.format(new Date(card.work_date))}
-                      </span>
-                    )}
-                    {card.description && <span className="kmeta" title="Есть описание">≡</span>}
-                    {card.comments_count > 0 && <span className="kmeta" title="Комментарии">💬 {card.comments_count}</span>}
-                    {card.files_count > 0 && <span className="kmeta" title="Вложения">📎 {card.files_count}</span>}
-                    <span className="kcard-people">
-                      {card.participants.slice(0, 3).map((p) => (
-                        <span key={p.participant_id} title={p.username}>
-                          <Avatar user={p} size={22} />
-                        </span>
-                      ))}
-                      {card.participants.length > 3 && <span className="kmeta">+{card.participants.length - 3}</span>}
-                    </span>
-                  </div>
-                </article>
-              </div>
-            ))}
-            {drop?.colId === col.column_id && drop.index >= col.cards.length && <div className="kdrop-line" />}
-            {col.cards.length === 0 && !drop && <p className="kcol-empty">Нет карточек</p>}
-          </div>
-
-          {canManage &&
-            (adding === col.column_id ? (
-              <form
-                className="kadd-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const ta = e.currentTarget.elements.namedItem('title') as HTMLTextAreaElement;
-                  const v = ta.value.trim();
-                  if (!v) return;
-                  ta.value = '';
-                  addCard(col, v);
-                }}
-              >
-                <textarea
-                  name="title"
+            <header
+              className="kcol-head"
+              draggable={canManage && editingColumn !== col.column_id}
+              onDragStart={(e) => {
+                drag.current = { type: 'column', id: col.column_id };
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', `col-${col.column_id}`);
+              }}
+              onDragEnd={endDrag}
+            >
+              {editingColumn === col.column_id ? (
+                <input
+                  className="kcol-title-input"
                   autoFocus
-                  rows={2}
-                  maxLength={200}
-                  placeholder="Название карточки"
+                  defaultValue={col.column_title}
+                  maxLength={100}
+                  aria-label="Название колонки"
+                  onBlur={(e) => {
+                    const v = e.target.value.trim();
+                    setEditingColumn(null);
+                    if (v && v !== col.column_title) run(() => api.kanban.updateColumn(col.column_id, { title: v }));
+                  }}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      e.currentTarget.form?.requestSubmit();
+                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                    if (e.key === 'Escape') {
+                      (e.target as HTMLInputElement).value = col.column_title;
+                      (e.target as HTMLInputElement).blur();
                     }
-                    if (e.key === 'Escape') setAdding(null);
                   }}
                 />
-                <div className="kadd-actions">
-                  <button className="btn btn-primary">Добавить</button>
-                  <button type="button" className="btn btn-quiet" onClick={() => setAdding(null)}>
-                    Готово
-                  </button>
+              ) : (
+                <h3 className="kcol-title">
+                  {canManage ? (
+                    <button type="button" className="kcol-name" title="Переименовать колонку" onClick={() => setEditingColumn(col.column_id)}>
+                      {col.column_title}
+                    </button>
+                  ) : col.column_title}
+                </h3>
+              )}
+              <span className="kcol-count">{col.cards.length}</span>
+              {canManage && (
+                <Dropdown
+                  buttonClassName="icon-btn kcol-menu-button"
+                  ariaLabel={'Действия колонки: ' + col.column_title}
+                  title="Действия колонки"
+                  button={<Icon name="more" size={18} />}
+                >
+                  {(close) => (
+                    <div className="kcol-menu">
+                      <button type="button" onClick={() => { close(); setEditingColumn(col.column_id); }}>Переименовать</button>
+                      <button type="button" disabled={ci === 0} onClick={() => { close(); moveColumn(col, -1); }}>Сдвинуть влево</button>
+                      <button type="button" disabled={ci === cols.length - 1} onClick={() => { close(); moveColumn(col, 1); }}>Сдвинуть вправо</button>
+                      <details>
+                        <summary>Цвет колонки</summary>
+                        <div className="color-panel">
+                          <div className="swatches">
+                            {COLUMN_COLORS.map((c) => (
+                              <button
+                                key={c}
+                                type="button"
+                                className={col.column_color?.toLowerCase() === c ? 'swatch on' : 'swatch'}
+                                style={{ background: c }}
+                                aria-label={'Цвет ' + c}
+                                onClick={() => run(() => api.kanban.updateColumn(col.column_id, { color: c }))}
+                              />
+                            ))}
+                          </div>
+                          <label className="color-custom">
+                            Свой цвет
+                            <input type="color" value={col.column_color ?? '#8a6a4a'} onChange={(e) => run(() => api.kanban.updateColumn(col.column_id, { color: e.target.value }))} />
+                          </label>
+                          <button type="button" className="btn btn-quiet" disabled={!col.column_color} onClick={() => run(() => api.kanban.updateColumn(col.column_id, { color: null }))}>
+                            Сбросить цвет
+                          </button>
+                        </div>
+                      </details>
+                      <button className="kcol-menu-danger" type="button" onClick={() => { close(); setDeleting(col); }}>Удалить колонку</button>
+                    </div>
+                  )}
+                </Dropdown>
+              )}
+            </header>
+
+            <div
+              className={`kcol-body${drop?.colId === col.column_id ? ' kcol-body-over' : ''}`}
+              onDragOver={(e) => onCardDragOver(e, col)}
+              onDrop={(e) => onCardDrop(e, col)}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop((d) => (d?.colId === col.column_id ? null : d));
+              }}
+            >
+              {col.cards.map((card, i) => (
+                <div key={card.id} className="kslot">
+                  {drop?.colId === col.column_id && drop.index === i && <div className="kdrop-line" />}
+                  <article
+                    data-card-id={card.id}
+                    className={`kcard${card.status_id === 1 ? ' kcard-done' : ''}`}
+                    draggable={canMove}
+                    tabIndex={0}
+                    onDragStart={(e) => {
+                      drag.current = { type: 'card', id: card.id, from: col.column_id };
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', `card-${card.id}`);
+                    }}
+                    onDragEnd={endDrag}
+                    onClick={() => onOpenCard(card)}
+                    onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && onOpenCard(card)}
+                  >
+                    {card.tags.length > 0 && (
+                      <div className="kcard-tags">
+                        {card.tags.map((t) => (
+                          <span key={t.id} className="kcard-tag" style={{ background: t.color_code }} title={t.name} />
+                        ))}
+                      </div>
+                    )}
+                    <div className="kcard-title-row">
+                      {canManage && (
+                        <input
+                          type="checkbox"
+                          className="kcard-check"
+                          checked={card.status_id === 1}
+                          aria-label="Выполнена"
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => toggleDone(card)}
+                        />
+                      )}
+                      <span className="kcard-title">{card.title}</span>
+                    </div>
+                    <div className="kcard-meta">
+                      {card.work_date && (
+                        <time className={isOverdue(card) ? 'kmeta kmeta-late' : 'kmeta'} dateTime={card.work_date} title={isOverdue(card) ? 'Срок истёк' : 'Срок'}>
+                          <Icon name="calendar" size={14} />
+                          {dateFmt.format(new Date(card.work_date))}
+                        </time>
+                      )}
+                      {card.description && <span className="kmeta" title="Есть описание" aria-label="Есть описание"><Icon name="description" size={14} /></span>}
+                      {card.comments_count > 0 && <span className="kmeta" title="Комментарии" aria-label={`Комментариев: ${card.comments_count}`}><Icon name="message" size={14} />{card.comments_count}</span>}
+                      {card.files_count > 0 && <span className="kmeta" title="Вложения" aria-label={`Вложений: ${card.files_count}`}><Icon name="attachment" size={14} />{card.files_count}</span>}
+                      {card.participants.length > 0 && (
+                        <span className="kcard-people">
+                          {card.participants.slice(0, 3).map((p) => (
+                            <span key={p.participant_id} title={p.username}>
+                              <Avatar user={p} size={22} />
+                            </span>
+                          ))}
+                          {card.participants.length > 3 && <span className="kmeta">+{card.participants.length - 3}</span>}
+                        </span>
+                      )}
+                    </div>
+                  </article>
                 </div>
-              </form>
-            ) : (
-              <button className="kadd-btn" onClick={() => setAdding(col.column_id)}>
-                <Icon name="plus" size={16} /> Добавить карточку
-              </button>
-            ))}
-        </section>
-      ))}
+              ))}
+              {drop?.colId === col.column_id && drop.index >= col.cards.length && <div className="kdrop-line" />}
+              {col.cards.length === 0 && !drop && <p className="kcol-empty">Нет карточек</p>}
+            </div>
 
-      {colDrop === cols.length && <div className="kcol-drop-end" />}
+            {canManage &&
+              (adding === col.column_id ? (
+                <form
+                  className="kadd-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const ta = e.currentTarget.elements.namedItem('title') as HTMLTextAreaElement;
+                    const v = ta.value.trim();
+                    if (!v) return;
+                    ta.value = '';
+                    addCard(col, v);
+                  }}
+                >
+                  <textarea
+                    name="title"
+                    autoFocus
+                    rows={2}
+                    maxLength={200}
+                    placeholder="Название карточки"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        e.currentTarget.form?.requestSubmit();
+                      }
+                      if (e.key === 'Escape') setAdding(null);
+                    }}
+                  />
+                  <div className="kadd-actions">
+                    <button className="btn btn-primary">Добавить</button>
+                    <button type="button" className="btn btn-quiet" onClick={() => setAdding(null)}>
+                      Готово
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <button className="kadd-btn" onClick={() => setAdding(col.column_id)}>
+                  <Icon name="plus" size={16} /> Добавить карточку
+                </button>
+              ))}
+          </section>
+        ))}
 
-      {canManage && (
-        <div className="kcol kcol-new">
-          {addingColumn ? (
+        {colDrop === cols.length && <div className="kcol-drop-end" />}
+
+        {canManage && addingColumn && (
+          <div className="kcol kcol-new">
             <form onSubmit={addColumn}>
               <input
                 name="title"
                 autoFocus
                 maxLength={100}
                 placeholder="Название колонки"
+                aria-label="Название новой колонки"
                 onKeyDown={(e) => e.key === 'Escape' && setAddingColumn(false)}
               />
               <div className="kadd-actions">
@@ -401,13 +403,9 @@ export default function KanbanBoard({ todoId, columns, canMove, canManage, start
                 </button>
               </div>
             </form>
-          ) : (
-            <button className="kadd-btn" onClick={() => setAddingColumn(true)}>
-              <Icon name="plus" size={16} /> Добавить колонку
-            </button>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
 
       {deleting && (
         <DeleteColumnModal
@@ -421,7 +419,7 @@ export default function KanbanBoard({ todoId, columns, canMove, canManage, start
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 

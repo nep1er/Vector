@@ -1,9 +1,18 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import { api } from '../api';
 import Avatar from '../components/Avatar';
+import Icon from '../components/Icon';
+import Modal from '../components/Modal';
 import type { FriendRow } from '../types';
 
-/** Вкладка «Друзья»: добавление по email/имени, входящие и исходящие заявки, список друзей. */
+const TABS = [
+  { id: 'friends', label: 'Друзья', empty: 'Друзей пока нет' },
+  { id: 'incoming', label: 'Входящие', empty: 'Новых заявок нет' },
+  { id: 'outgoing', label: 'Отправленные', empty: 'Нет заявок, ожидающих ответа' },
+] as const;
+type FriendTab = (typeof TABS)[number]['id'];
+
 export default function FriendsPage() {
   const [rows, setRows] = useState<FriendRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -12,151 +21,164 @@ export default function FriendsPage() {
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [q, setQ] = useState('');
+  const [tab, setTab] = useState<FriendTab>('friends');
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<FriendRow | null>(null);
 
   const load = useCallback(async () => {
     try {
       setRows(await api.friends.list());
-    } catch (e: any) {
-      setError(e.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось загрузить список');
     } finally {
       setLoading(false);
     }
   }, []);
-  useEffect(() => {
-    load();
-  }, [load]);
+  useEffect(() => { load(); }, [load]);
 
-  const run = async (fn: () => Promise<unknown>, ok?: string) => {
+  const run = async (action: () => Promise<unknown>, message?: string) => {
     setBusy(true);
     setError('');
     setInfo('');
     try {
-      await fn();
-      if (ok) setInfo(ok);
+      await action();
+      if (message) setInfo(message);
       await load();
-    } catch (e: any) {
-      setError(e.message);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Операция не выполнена');
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
-  const send = (e: FormEvent) => {
-    e.preventDefault();
-    const v = identifier.trim();
-    if (!v) return;
-    run(async () => {
-      await api.friends.sendRequest(v);
-      setIdentifier('');
-    }, 'Заявка отправлена');
+  const closeAdd = () => {
+    if (busy) return;
+    setAdding(false);
+    setIdentifier('');
+    setError('');
   };
 
-  const match = (r: FriendRow) => !q.trim() || `${r.username} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase());
-  const incoming = rows.filter((r) => r.status === 'PENDING' && r.direction === 'INCOMING');
-  const outgoing = rows.filter((r) => r.status === 'PENDING' && r.direction === 'OUTGOING');
-  const friends = rows.filter((r) => r.status === 'ACCEPTED' && match(r));
+  const send = async (e: FormEvent) => {
+    e.preventDefault();
+    const value = identifier.trim();
+    if (!value) return;
+    if (await run(() => api.friends.sendRequest(value), 'Заявка отправлена')) {
+      setAdding(false);
+      setIdentifier('');
+      setQ('');
+      setTab('outgoing');
+    }
+  };
 
-  const person = (r: FriendRow) => (
-    <div className="friend-person">
-      <Avatar user={{ username: r.username, avatar_url: r.avatar_url }} size={44} />
-      <div>
-        <div className="friend-name">{r.username}</div>
-        <div className="muted">{r.email}</div>
-      </div>
-    </div>
-  );
+  const lists = {
+    friends: rows.filter((r) => r.status === 'ACCEPTED'),
+    incoming: rows.filter((r) => r.status === 'PENDING' && r.direction === 'INCOMING'),
+    outgoing: rows.filter((r) => r.status === 'PENDING' && r.direction === 'OUTGOING'),
+  };
+  const term = q.trim().toLocaleLowerCase('ru');
+  const visible = lists[tab].filter((r) => (r.username + ' ' + r.email).toLocaleLowerCase('ru').includes(term));
+  const emptyLabel = TABS.find((t) => t.id === tab)?.empty;
 
   return (
-    <div className="wide-page">
-      <div className="page-head">
+    <div className="work-page friends-page">
+      <header className="work-heading">
         <h1>Друзья</h1>
+        <button className="btn btn-primary" type="button" onClick={() => { setError(''); setAdding(true); }}>
+          <Icon name="user-plus" size={18} /> Добавить
+        </button>
+      </header>
+
+      {!adding && error && <div className="notice notice-err" role="alert">{error}</div>}
+      {info && <div className="notice notice-ok" role="status">{info}</div>}
+
+      <div className="work-panel">
+        <div className="work-tabs" role="group" aria-label="Друзья и заявки">
+          {TABS.map(({ id, label }) => (
+            <button type="button" key={id} aria-pressed={tab === id} onClick={() => {
+              if (id === tab) return;
+              setQ('');
+              setTab(id);
+            }}>
+              {label}
+              {lists[id].length > 0 && <span className="work-pill">{lists[id].length}</span>}
+            </button>
+          ))}
+        </div>
+
+        {lists[tab].length > 0 && (
+          <div className="work-toolbar panel-toolbar">
+            <label className="work-search">
+              <Icon name="search" size={18} />
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Имя или email" aria-label="Поиск по имени или email" />
+            </label>
+          </div>
+        )}
+
+        {loading ? (
+          <p className="work-empty muted" role="status">Загрузка…</p>
+        ) : visible.length === 0 ? (
+          <div className="work-empty" role="status">
+            <span className="work-symbol"><Icon name="users" size={22} /></span>
+            <h2>{term ? 'Никого не найдено' : emptyLabel}</h2>
+            {term && <button className="link-btn" type="button" onClick={() => setQ('')}>Сбросить поиск</button>}
+          </div>
+        ) : (
+          <ul className="people-list">
+            {visible.map((r) => (
+              <li className="people-row" key={r.id}>
+                <div className="person-info">
+                  <Avatar user={{ username: r.username, avatar_url: r.avatar_url }} size={38} />
+                  <div className="person-identity">
+                    <strong>{r.username}</strong>
+                    <span>{r.email}</span>
+                  </div>
+                </div>
+                <div className="person-actions">
+                  {tab === 'incoming' ? (
+                    <>
+                      <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => run(() => api.friends.remove(r.id))}>Отклонить</button>
+                      <button className="btn btn-primary" type="button" disabled={busy} onClick={() => run(() => api.friends.accept(r.id), 'Заявка принята')}>Принять</button>
+                    </>
+                  ) : tab === 'outgoing' ? (
+                    <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => run(() => api.friends.remove(r.id))}>Отменить заявку</button>
+                  ) : (
+                    <button className="icon-btn person-remove" type="button" disabled={busy} title="Удалить из друзей" aria-label={'Удалить из друзей: ' + r.username} onClick={() => setRemoving(r)}>
+                      <Icon name="trash" size={18} />
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
-      <form className="friend-add" onSubmit={send}>
-        <input
-          value={identifier}
-          onChange={(e) => setIdentifier(e.target.value)}
-          placeholder="Email или имя пользователя"
-          aria-label="Email или имя пользователя"
-        />
-        <button className="btn btn-primary" disabled={busy || !identifier.trim()}>
-          Добавить в друзья
-        </button>
-      </form>
-      {error && <div className="notice notice-err">{error}</div>}
-      {info && <div className="notice">{info}</div>}
-
-      {loading ? (
-        <p className="muted">Загрузка…</p>
-      ) : (
-        <div className="friends-grid">
-          <section className="panel">
-            <div className="panel-head">
-              <h2>Мои друзья {friends.length ? `(${friends.length})` : ''}</h2>
-              <input className="panel-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск" aria-label="Поиск друзей" />
+      {adding && (
+        <Modal title="Добавить в друзья" onClose={closeAdd}>
+          <form onSubmit={send}>
+            <label className="field">
+              <span>Имя пользователя или email</span>
+              <input autoFocus value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
+            </label>
+            {error && <div className="notice notice-err" role="alert">{error}</div>}
+            <div className="modal-actions">
+              <button className="btn btn-secondary" type="button" onClick={closeAdd} disabled={busy}>Отмена</button>
+              <button className="btn btn-primary" type="submit" disabled={busy || !identifier.trim()}>Отправить заявку</button>
             </div>
-            {friends.length === 0 ? (
-              <p className="muted">{q ? 'Никого не нашлось.' : 'Пока никого. Добавьте друга по email или имени.'}</p>
-            ) : (
-              <ul className="friend-list">
-                {friends.map((r) => (
-                  <li key={r.id}>
-                    {person(r)}
-                    <button
-                      className="btn btn-danger-ghost"
-                      disabled={busy}
-                      onClick={() => window.confirm(`Удалить ${r.username} из друзей?`) && run(() => api.friends.remove(r.id))}
-                    >
-                      Удалить
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          </form>
+        </Modal>
+      )}
 
-          <div className="friends-side">
-            <section className="panel">
-              <h2>Входящие заявки {incoming.length ? `(${incoming.length})` : ''}</h2>
-              {incoming.length === 0 ? (
-                <p className="muted">Новых заявок нет.</p>
-              ) : (
-                <ul className="friend-list">
-                  {incoming.map((r) => (
-                    <li key={r.id}>
-                      {person(r)}
-                      <span className="friend-actions">
-                        <button className="btn btn-primary" disabled={busy} onClick={() => run(() => api.friends.accept(r.id), 'Заявка принята')}>
-                          Принять
-                        </button>
-                        <button className="btn btn-quiet" disabled={busy} onClick={() => run(() => api.friends.remove(r.id))}>
-                          Отклонить
-                        </button>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-            <section className="panel">
-              <h2>Отправленные {outgoing.length ? `(${outgoing.length})` : ''}</h2>
-              {outgoing.length === 0 ? (
-                <p className="muted">Нет ожидающих ответа.</p>
-              ) : (
-                <ul className="friend-list">
-                  {outgoing.map((r) => (
-                    <li key={r.id}>
-                      {person(r)}
-                      <button className="btn btn-quiet" disabled={busy} onClick={() => run(() => api.friends.remove(r.id))}>
-                        Отменить
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+      {removing && (
+        <Modal title="Удалить из друзей?" onClose={() => setRemoving(null)}>
+          <p>{removing.username}</p>
+          <div className="modal-actions">
+            <button className="btn btn-secondary" type="button" onClick={() => setRemoving(null)}>Отмена</button>
+            <button className="btn btn-danger" type="button" onClick={() => { setRemoving(null); run(() => api.friends.remove(removing.id)); }}>Удалить</button>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

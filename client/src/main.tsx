@@ -5,7 +5,9 @@ import App from './App';
 import { AuthProvider } from './auth/AuthContext';
 import { ThemeProvider } from './theme/ThemeContext';
 import '../../resources/design/tokens.css';
+import './web-theme.css';
 import './styles.css';
+import './workspace.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

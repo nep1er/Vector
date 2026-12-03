@@ -33,37 +33,44 @@ export default function ExtensionsPage() {
   if (me.role === 'ADMIN') tabs.push(['staff', 'Модераторы']);
   const wanted = params.get('tab') as Tab | null;
   const tab: Tab = wanted && tabs.some(([id]) => id === wanted) ? wanted : 'catalog';
-  const setTab = (t: Tab) => setParams(t === 'catalog' ? {} : { tab: t }, { replace: true } as any);
+  const setTab = (t: Tab) => {
+    if (t === tab) return;
+    setQ('');
+    setParams(t === 'catalog' ? {} : { tab: t }, { replace: true });
+  };
+  const directory = tab === 'catalog' || tab === 'library';
 
   return (
-    <div className="wide-page xp">
-      <header className="xp-hero">
-        <div>
-          <h1>Расширения</h1>
-          <p>Добавляйте возможности в свои проекты — или создайте своё расширение.</p>
-        </div>
-        {tab === 'catalog' && (
-          <label className="xp-search">
-            <Icon name="filter" size={18} />
-            <input type="search" placeholder="Найти расширение" value={q} onChange={(e) => setQ(e.target.value)} />
-          </label>
-        )}
+    <div className="work-page extensions-page">
+      <header className="work-heading">
+        <h1>Расширения</h1>
       </header>
 
-      <div className="xp-tabs" role="tablist">
-        {tabs.map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <div className="work-panel">
+        <div className="work-tabs" role="group" aria-label="Разделы расширений">
+          {tabs.map(([id, label]) => (
+            <button type="button" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
 
-      <div className="xp-body">
-        {tab === 'catalog' && <CatalogTab q={q} onOpen={open} refreshKey={rk} onChanged={bump} />}
-        {tab === 'library' && <LibraryTab onOpen={open} refreshKey={rk} onChanged={bump} />}
-        {tab === 'mine' && <MineTab me={me} onOpen={open} refreshKey={rk} onChanged={bump} />}
-        {tab === 'moderation' && me.role && <ModerationTab onOpen={open} />}
-        {tab === 'staff' && me.role === 'ADMIN' && <StaffTab />}
+        {directory && (
+          <div className="work-toolbar panel-toolbar">
+            <label className="work-search">
+              <Icon name="search" size={18} />
+              <input type="search" placeholder="Найти расширение" aria-label="Найти расширение" value={q} onChange={(e) => setQ(e.target.value)} />
+            </label>
+          </div>
+        )}
+
+        <div className={directory ? 'extension-work-body' : 'extension-work-body extension-workbench'}>
+          {tab === 'catalog' && <CatalogTab q={q.trim()} refreshKey={rk} onChanged={bump} />}
+          {tab === 'library' && <LibraryTab q={q.trim()} refreshKey={rk} onChanged={bump} />}
+          {tab === 'mine' && <MineTab me={me} onOpen={open} refreshKey={rk} onChanged={bump} />}
+          {tab === 'moderation' && me.role && <ModerationTab onOpen={open} />}
+          {tab === 'staff' && me.role === 'ADMIN' && <StaffTab />}
+        </div>
       </div>
     </div>
   );

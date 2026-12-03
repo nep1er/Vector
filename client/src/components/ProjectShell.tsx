@@ -19,7 +19,6 @@ interface Props {
   projectId?: number;
   participants: Participant[];
   canInvite: boolean;
-  canAddTask: boolean;
   /** Кнопка настроек видна всем; без ADMIN она открывает окно «О проекте» только для чтения */
   canSettings: boolean;
   canManage: boolean;
@@ -29,11 +28,9 @@ interface Props {
   onShift?: () => void;
   /** Кнопка «Дашборд» (только руководителям) */
   onDashboard?: () => void;
-  /** Подпись кнопки «+» (по умолчанию «Добавить задачу») */
-  addLabel?: string;
   onParticipants: () => void;
   onAddMember: () => void;
-  onAddTask: () => void;
+  onAddTask?: () => void;
   onSettings: () => void;
   children: ReactNode;
 }
@@ -46,11 +43,21 @@ interface Props {
 export default function ProjectShell(p: Props) {
   return (
     <div className="pshell">
-      <aside className="rail" aria-label="Панель проекта">
-        <Link to="/" className="rail-logo" title="К списку проектов" aria-label="К списку проектов">
-          <Logo height={22} />
+      <header className="project-header">
+        <Link to="/" className="project-brand" title="К списку проектов" aria-label="Vector — к списку проектов">
+          <Logo height={24} />
         </Link>
+        <nav className="crumbs pcrumbs" aria-label="Путь">
+          {p.crumbs.map((c, i) => (
+            <span key={`${i}-${c.label}`} className="crumb-group">
+              {i > 0 && <span className="crumb-sep" aria-hidden="true">/</span>}
+              {c.to ? <Link to={c.to}>{c.label}</Link> : <span className="crumb-current" aria-current="page">{c.label}</span>}
+            </span>
+          ))}
+        </nav>
+      </header>
 
+      <aside className="rail" aria-label="Панель проекта">
         <div className="rail-section">
           <button
             className="rail-btn"
@@ -92,11 +99,11 @@ export default function ProjectShell(p: Props) {
               <Icon name="shift" />
             </button>
           )}
-          {p.canAddTask && (
+          {p.onAddTask && (
             <button
               className="rail-btn"
-              title={p.addLabel ?? 'Добавить задачу'}
-              aria-label={p.addLabel ?? 'Добавить задачу'}
+              title="Добавить задачу"
+              aria-label="Добавить задачу"
               onClick={p.onAddTask}
             >
               <Icon name="plus" />
@@ -123,14 +130,6 @@ export default function ProjectShell(p: Props) {
       </aside>
 
       <div className="pmain">
-        <nav className="crumbs pcrumbs" aria-label="Путь">
-          {p.crumbs.map((c, i) => (
-            <span key={`${i}-${c.label}`} className="crumb-group">
-              {i > 0 && <span className="crumb-sep">/</span>}
-              {c.to ? <Link to={c.to}>{c.label}</Link> : <span className="crumb-current">{c.label}</span>}
-            </span>
-          ))}
-        </nav>
         <div className="pcontent">{p.children}</div>
       </div>
     </div>

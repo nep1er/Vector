@@ -36,6 +36,12 @@ export type IconName =
   | 'dashboard'
   | 'theme'
   | 'puzzle'
+  | 'search'
+  | 'more'
+  | 'message'
+  | 'attachment'
+  | 'calendar'
+  | 'description'
   | 'chevron-down';
 
 export default function Icon({ name, size = 20 }: { name: IconName; size?: number }) {

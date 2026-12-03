@@ -4,6 +4,7 @@ import type { TaskNode } from '../types';
 import { DAY, dayIndex, dayOfMonth, formatDay, monthLabel, nextMonthStart, todayIndex } from '../utils/dates';
 import { TASK_STATUSES, statusById, textOn } from '../utils/status';
 import Icon from './Icon';
+import Dropdown from './Dropdown';
 
 const ZOOMS = [4, 7, 12, 20, 32, 48, 72]; // пикселей на день
 const DEFAULT_ZOOM = ZOOMS[ZOOMS.length - 2]; // по умолчанию — предпоследнее приближение: виден каждый день
@@ -191,14 +192,21 @@ export default function Timeline({ tasks, range, selectedId, onSelect, onOpen, c
   return (
     <div className="timeline">
       <div className="timeline-bar">
-        <div className="tl-legend" aria-label="Цвета статусов">
-          {TASK_STATUSES.map((st) => (
-            <span key={st.id} className="tl-legend-item">
-              <i style={{ background: st.color }} />
-              {st.name}
-            </span>
-          ))}
-        </div>
+        <Dropdown
+          buttonClassName="tl-btn tl-btn-icon"
+          ariaLabel="Цвета статусов"
+          title="Цвета статусов"
+          button={<Icon name="help" size={16} />}
+        >
+          <ul className="tl-legend">
+            {TASK_STATUSES.map((st) => (
+              <li key={st.id} className="tl-legend-item">
+                <i style={{ background: st.color }} aria-hidden="true" />
+                {st.name}
+              </li>
+            ))}
+          </ul>
+        </Dropdown>
         <button className="tl-btn" onClick={scrollToToday}>
           Сегодня
         </button>
@@ -256,6 +264,7 @@ export default function Timeline({ tasks, range, selectedId, onSelect, onOpen, c
               const e = e0 + (dr?.de ?? 0);
               const width = (e - s + 1) * ppd - 2;
               const isRoadmap = task.type === 'ROADMAP';
+              const status = statusById(task.status_id);
               return (
                 <button
                   key={task.id}
@@ -268,10 +277,10 @@ export default function Timeline({ tasks, range, selectedId, onSelect, onOpen, c
                     top: LANE_GAP + lane * (LANE_H + LANE_GAP),
                     height: LANE_H,
                     // статус красит всю плашку целиком
-                    background: statusById(task.status_id).color,
-                    color: textOn(statusById(task.status_id).color),
+                    background: status.color,
+                    color: textOn(status.color),
                   }}
-                  title={`${task.title}\n${formatDay(s)} — ${formatDay(e)}\n${statusById(task.status_id).name}${
+                  title={`${task.title}\n${formatDay(s)} — ${formatDay(e)}\n${status.name}${
                     task.tags.length ? `\n# ${task.tags.map((t) => t.name).join(', ')}` : ''
                   }`}
                   onPointerDown={(ev) => startDrag(ev, task, s0, e0, 'move')}
@@ -296,7 +305,7 @@ export default function Timeline({ tasks, range, selectedId, onSelect, onOpen, c
                   {width > 150 && (
                     <span className="clip-dates">
                       {formatDay(s)} — {formatDay(e)}
-                      {width > 280 && ` · ${statusById(task.status_id).name}`}
+                      {width > 280 && ` · ${status.name}`}
                     </span>
                   )}
                   {task.tags.length > 0 && (

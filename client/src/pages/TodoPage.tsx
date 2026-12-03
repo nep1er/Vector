@@ -37,7 +37,6 @@ export default function TodoPage() {
   const [openCardId, setOpenCardId] = useState<number | null>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
   const [showAddMember, setShowAddMember] = useState(false);
-  const [addColumnSignal, setAddColumnSignal] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -106,12 +105,9 @@ export default function TodoPage() {
   const crumbs = [
     { label: 'Проекты', to: '/' },
     { label: project.title, to: `/projects/${pid}` },
-    ...path.slice(1).map((node, i, arr) => ({
+    ...path.slice(1, -1).map((node) => ({
       label: node.title,
-      to:
-        i === arr.length - 1
-          ? undefined
-          : `/projects/${pid}/roadmap/${node.id}`,
+      to: `/projects/${pid}/roadmap/${node.id}`,
     })),
   ];
 
@@ -121,13 +117,10 @@ export default function TodoPage() {
       crumbs={crumbs}
       participants={participants}
       canInvite={can('ADMIN')}
-      canAddTask={canManage}
-      addLabel="Добавить колонку"
       canSettings
       canManage={can('ADMIN')}
       onParticipants={() => setSettingsTab('members')}
       onAddMember={() => setShowAddMember(true)}
-      onAddTask={() => setAddColumnSignal((n) => n + 1)}
       onSettings={() => setSettingsTab('general')}
     >
       {actionError && (
@@ -141,12 +134,11 @@ export default function TodoPage() {
       <div className={openCard ? 'todo-layout has-card' : 'todo-layout'}>
         <div className="todo-board">
           <KanbanBoard
-            key={addColumnSignal /* кнопка «+» в панели открывает форму новой колонки */}
             todoId={tid}
+            title={todo.title}
             columns={columns}
             canMove={canMove}
             canManage={canManage}
-            startAddingColumn={addColumnSignal > 0}
             onReload={load}
             onOpenCard={(c) => setOpenCardId(c.id)}
             onError={setActionError}
