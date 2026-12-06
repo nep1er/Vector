@@ -1,0 +1,15 @@
+[
+  "auth/me",
+  "projects(/[1-9][0-9]*(/participants)?)?",
+  "tasks/(statuses|projects/[1-9][0-9]*/tree)",
+  "kanban/(todo/[1-9][0-9]*/board|cards/[1-9][0-9]*/(files|comments))",
+  "roles/(access-rights|project/[1-9][0-9]*)",
+  "(kanban-tags|task-tags)/project/[1-9][0-9]*",
+  "task-tags/tasks/[1-9][0-9]*",
+  "notifications(\\?folder=(main|hidden)|/(unread-count|settings))?",
+  "friends",
+  "storage/project/[1-9][0-9]*",
+  "dashboard/projects/[1-9][0-9]*",
+  "task-shifts/(projects/)?[1-9][0-9]*",
+  "my-tasks"
+]

@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Local Vector window only.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-restore-session",
+    "allow-store-session",
+    "allow-clear-session",
+    "allow-read-snapshot",
+    "allow-write-snapshot",
+    "allow-purge-snapshots",
+    "allow-read-preferences",
+    "allow-write-preference",
+    "allow-save-download"
+  ]
+}

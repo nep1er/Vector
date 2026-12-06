@@ -1,0 +1,32 @@
+{
+  "name": "vector-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/tauri.mjs dev",
+    "build": "node scripts/tauri.mjs build",
+    "build:local": "node scripts/tauri.mjs local",
+    "build:preview": "node scripts/tauri.mjs preview",
+    "build:e2e": "node scripts/tauri.mjs e2e",
+    "frontend:dev": "vite --config vite.config.mts",
+    "frontend:build": "npm run typecheck && vite build --config vite.config.mts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test tests/*.test.mts",
+    "test:e2e": "node --test tests/desktop.e2e.mjs",
+    "test:rust": "cargo test --locked --manifest-path src-tauri/Cargo.toml",
+    "check:rust": "cargo check --locked --manifest-path src-tauri/Cargo.toml",
+    "format:check": "cargo fmt --manifest-path src-tauri/Cargo.toml --check",
+    "lint:rust": "cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "^5.6.0",
+    "vite": "^7.0.0"
+  }
+}

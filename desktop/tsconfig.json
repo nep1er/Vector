@@ -1,0 +1,13 @@
+{
+  "extends": "../client/tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "react": ["../client/node_modules/@types/react/index.d.ts"],
+      "react/jsx-runtime": ["../client/node_modules/@types/react/jsx-runtime.d.ts"],
+      "react-router-dom": ["../client/node_modules/react-router-dom"]
+    }
+  },
+  "include": ["src", "../client/src"],
+  "exclude": ["../client/src/**/*.test.*", "../client/src/test"]
+}

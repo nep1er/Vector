@@ -5,6 +5,7 @@
  * Страницы сайта не вызывают fetch напрямую — они только используют объект `api`.
  * Те же пути и тела запросов подходят для Desktop и Mobile клиентов.
  */
+import { desktopPlatform } from './platform/runtime';
 import type {
   AuthResponse,
   CardComment,
@@ -60,9 +61,18 @@ const BASE_URL: string = import.meta.env.VITE_API_URL ?? '';
 const TOKEN_KEY = 'vector_token';
 
 export const tokenStorage = {
-  get: (): string | null => localStorage.getItem(TOKEN_KEY),
-  set: (token: string) => localStorage.setItem(TOKEN_KEY, token),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
+  get: (): string | null => desktopPlatform ? desktopPlatform.token : localStorage.getItem(TOKEN_KEY),
+  set: (token: string) => {
+    if (desktopPlatform) desktopPlatform.token = token;
+    else localStorage.setItem(TOKEN_KEY, token);
+  },
+  clear: () => {
+    if (desktopPlatform) {
+      desktopPlatform.token = null;
+      return desktopPlatform.clearSession();
+    }
+    localStorage.removeItem(TOKEN_KEY);
+  },
 };
 
 /** Путь вида /uploads/... превращает в полный адрес (для картинок, лежащих на сервере) */
@@ -90,6 +100,10 @@ export function setUnauthorizedHandler(fn: (() => void) | null) {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
+function send(url: string, init?: RequestInit): Promise<Response> {
+  return desktopPlatform ? desktopPlatform.fetch(url, init) : fetch(url, init);
+}
+
 async function request<T>(
   method: Method,
   path: string,
@@ -104,32 +118,37 @@ async function request<T>(
   const token = tokenStorage.get();
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  let res: Response;
-  try {
-    res = await fetch(BASE_URL + path, {
-      method,
-      headers,
-      body: isBlob ? (body as Blob) : body !== undefined ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    throw new ApiError(0, 'Не удалось связаться с сервером. Проверьте, что он запущен.');
-  }
-
-  const text = await res.text();
-  let data: any = null;
-  if (text) {
+  const execute = async (): Promise<T> => {
+    let res: Response;
     try {
-      data = JSON.parse(text);
+      res = await send(BASE_URL + path, {
+        method,
+        headers,
+        body: isBlob ? (body as Blob) : body !== undefined ? JSON.stringify(body) : undefined,
+      });
     } catch {
-      data = null;
+      throw new ApiError(0, 'Не удалось связаться с сервером. Проверьте, что он запущен.');
     }
-  }
 
-  if (!res.ok) {
-    if (res.status === 401 && token) unauthorizedHandler?.();
-    throw new ApiError(res.status, data?.message ?? `Ошибка сервера (${res.status})`);
-  }
-  return data as T;
+    const text = await res.text();
+    let data: any = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = null;
+      }
+    }
+
+    if (!res.ok) {
+      if (res.status === 401 && token && (!desktopPlatform || token === tokenStorage.get())) {
+        unauthorizedHandler?.();
+      }
+      throw new ApiError(res.status, data?.message ?? `Ошибка сервера (${res.status})`);
+    }
+    return data as T;
+  };
+  return desktopPlatform ? desktopPlatform.request(method, path, token, execute) : execute();
 }
 
 /** Заголовок с именем файла для загрузки (кириллица кодируется) */
@@ -140,11 +159,14 @@ async function download(path: string, fileName: string): Promise<void> {
   const token = tokenStorage.get();
   let res: Response;
   try {
-    res = await fetch(BASE_URL + path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    res = await send(BASE_URL + path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   } catch {
     throw new ApiError(0, 'Не удалось связаться с сервером. Проверьте, что он запущен.');
   }
   if (!res.ok) {
+    if (desktopPlatform && res.status === 401 && token && token === tokenStorage.get()) {
+      unauthorizedHandler?.();
+    }
     let message = `Ошибка сервера (${res.status})`;
     try {
       message = (await res.json()).message ?? message;
@@ -153,7 +175,13 @@ async function download(path: string, fileName: string): Promise<void> {
     }
     throw new ApiError(res.status, message);
   }
-  const url = URL.createObjectURL(await res.blob());
+  const blob = await res.blob();
+  if (desktopPlatform) {
+    if (token !== tokenStorage.get()) throw new ApiError(401, 'Сеанс завершён.');
+    await desktopPlatform.saveDownload(blob, fileName);
+    return;
+  }
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = fileName;
@@ -546,13 +574,16 @@ async function uploadPackage(file: File, dryRun: boolean): Promise<PackageReport
   const token = tokenStorage.get();
   let res: Response;
   try {
-    res = await fetch(`${BASE_URL}/api/extensions${dryRun ? '?dryRun=1' : ''}`, {
+    res = await send(`${BASE_URL}/api/extensions${dryRun ? '?dryRun=1' : ''}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/zip', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: file,
     });
   } catch {
     throw new ApiError(0, 'Не удалось связаться с сервером. Проверьте, что он запущен.');
+  }
+  if (desktopPlatform && res.status === 401 && token && token === tokenStorage.get()) {
+    unauthorizedHandler?.();
   }
   const data = await res.json().catch(() => null);
   if (res.status === 422 && data) return data as PackageReport;

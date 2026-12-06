@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import { desktopPlatform, readPreference, writePreference } from '../platform/runtime';
 
 /**
  * Четыре темы:
@@ -26,10 +27,10 @@ const systemDark = () =>
 /** Если тема не выбрана — кофейная, светлая или тёмная по настройке ОС. Старые значения ('system', 'light', 'dark' до v3) тоже понимаем. */
 const readPref = (): ThemePref => {
   try {
-    const v = localStorage.getItem(KEY);
+    const v = readPreference(KEY);
     if (v === 'system-light' || v === 'system-dark' || v === 'light' || v === 'dark') {
       // до v3 «light»/«dark» означали кофейные темы — различаем по флагу версии
-      if ((v === 'light' || v === 'dark') && localStorage.getItem(KEY + '_v') !== '3') {
+      if (!desktopPlatform && (v === 'light' || v === 'dark') && localStorage.getItem(KEY + '_v') !== '3') {
         return v === 'dark' ? 'system-dark' : 'system-light';
       }
       return v;
@@ -60,8 +61,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setPref = useCallback((p: ThemePref) => {
     try {
-      localStorage.setItem(KEY, p);
-      localStorage.setItem(KEY + '_v', '3');
+      writePreference(KEY, p);
+      if (!desktopPlatform) localStorage.setItem(KEY + '_v', '3');
     } catch {
       /* приватный режим — тема просто не запомнится */
     }

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent, PointerEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { readPreference, writePreference } from '../platform/runtime';
 import type { TaskNode } from '../types';
 import { layoutProjectBranches, projectBranchPath } from '../utils/projectBranches';
 import { GRAPH_NODE_HEIGHT, GRAPH_NODE_WIDTH, layoutProjectGraph, projectGraphEdge } from '../utils/projectGraph';
@@ -21,7 +22,7 @@ type GraphView = 'branches' | 'cards';
 
 function storedGraphView(): GraphView {
   try {
-    return localStorage.getItem(VIEW_KEY) === 'cards' ? 'cards' : 'branches';
+    return readPreference(VIEW_KEY) === 'cards' ? 'cards' : 'branches';
   } catch {
     return 'branches';
   }
@@ -137,7 +138,7 @@ function GraphDialog({ projectId, projectTitle, root, currentId, onDismiss }: Pr
   function changeView(nextView: GraphView) {
     setView(nextView);
     try {
-      localStorage.setItem(VIEW_KEY, nextView);
+      writePreference(VIEW_KEY, nextView);
     } catch {
       // Переключение работает и при недоступном хранилище браузера.
     }

@@ -2,3 +2,5 @@
 
 # Vector
 
+[Vector Desktop для Windows, macOS и Linux](desktop/README.md)
+
