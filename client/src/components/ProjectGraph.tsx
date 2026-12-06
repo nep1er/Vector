@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent, PointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { TaskNode } from '../types';
+import { layoutProjectBranches, projectBranchPath } from '../utils/projectBranches';
 import { GRAPH_NODE_HEIGHT, GRAPH_NODE_WIDTH, layoutProjectGraph, projectGraphEdge } from '../utils/projectGraph';
 import Icon from './Icon';
 import './project-graph.css';
@@ -15,6 +16,16 @@ export interface ProjectGraphProps {
 
 const ZOOM_LEVELS = [0.5, 0.65, 0.8, 1, 1.25, 1.5];
 const FORMAT_ZOOM = new Intl.NumberFormat('ru', { style: 'percent', maximumSignificantDigits: 3 });
+const VIEW_KEY = 'vector_project_graph_view';
+type GraphView = 'branches' | 'cards';
+
+function storedGraphView(): GraphView {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'cards' ? 'cards' : 'branches';
+  } catch {
+    return 'branches';
+  }
+}
 
 export default function ProjectGraph(props: ProjectGraphProps) {
   const [open, setOpen] = useState(false);
@@ -42,15 +53,21 @@ function GraphDialog({ projectId, projectTitle, root, currentId, onDismiss }: Pr
   const dialogRef = useRef<HTMLDialogElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<HTMLDivElement>(null);
+  const centeredId = useRef(currentId);
   const zoomAnchor = useRef<{ x: number; y: number } | null>(null);
   const drag = useRef<{ pointerId: number; x: number; y: number; left: number; top: number } | null>(null);
+  const [view, setView] = useState(storedGraphView);
   const [zoom, setZoom] = useState(1);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const nextZoomIn = ZOOM_LEVELS.find((level) => level > zoom);
   const nextZoomOut = ZOOM_LEVELS.filter((level) => level < zoom).pop();
   const zoomLabel = FORMAT_ZOOM.format(zoom);
-  const { nodes, width, height } = useMemo(() => layoutProjectGraph(root), [root]);
+  const layout = useMemo(
+    () => view === 'branches' ? { view, ...layoutProjectBranches(root) } : { view, ...layoutProjectGraph(root) },
+    [root, view],
+  );
+  const { nodes, width, height } = layout;
   const currentPath = useMemo(() => {
     const ids = new Set<number>();
     for (let node = nodes.find(({ task }) => task.id === currentId); node; node = node.parent ?? undefined) {
@@ -70,8 +87,9 @@ function GraphDialog({ projectId, projectTitle, root, currentId, onDismiss }: Pr
     const link = viewport?.querySelector<HTMLAnchorElement>(`[data-node-id="${id}"]`);
     if (!viewport || !link) return;
 
+    centeredId.current = id;
     const view = viewport.getBoundingClientRect();
-    const node = link.getBoundingClientRect();
+    const node = (link.querySelector('.project-graph-branch-label') ?? link).getBoundingClientRect();
     viewport.scrollLeft += node.left + node.width / 2 - view.left - viewport.clientWidth / 2;
     viewport.scrollTop += node.top + node.height / 2 - view.top - viewport.clientHeight / 2;
     if (focus) link.focus({ preventScroll: true });
@@ -80,8 +98,12 @@ function GraphDialog({ projectId, projectTitle, root, currentId, onDismiss }: Pr
   useLayoutEffect(() => {
     const dialog = dialogRef.current!;
     if (!dialog.open) dialog.showModal();
-    centerNode(currentId);
+    centeredId.current = currentId;
   }, [currentId]);
+
+  useLayoutEffect(() => {
+    centerNode(centeredId.current);
+  }, [currentId, view]);
 
   useLayoutEffect(() => {
     const anchor = zoomAnchor.current;
@@ -110,6 +132,15 @@ function GraphDialog({ projectId, projectTitle, root, currentId, onDismiss }: Pr
     const viewport = viewportRef.current!;
     const nextZoom = Math.min(1, (viewport.clientWidth - 2) / width, (viewport.clientHeight - 2) / height);
     setZoom(nextZoom);
+  }
+
+  function changeView(nextView: GraphView) {
+    setView(nextView);
+    try {
+      localStorage.setItem(VIEW_KEY, nextView);
+    } catch {
+      // Переключение работает и при недоступном хранилище браузера.
+    }
   }
 
   function close() {
@@ -196,7 +227,7 @@ function GraphDialog({ projectId, projectTitle, root, currentId, onDismiss }: Pr
               <input
                 type="search"
                 aria-label="Найти этап или доску"
-                placeholder="Найти этап или доску"
+                placeholder="Поиск по графу"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
@@ -216,6 +247,15 @@ function GraphDialog({ projectId, projectTitle, root, currentId, onDismiss }: Pr
               </div>
             )}
           </form>
+
+          <div className="project-graph-view-switch" role="group" aria-label="Вид графа">
+            <button type="button" aria-pressed={view === 'branches'} onClick={() => changeView('branches')}>
+              Ветки
+            </button>
+            <button type="button" aria-pressed={view === 'cards'} onClick={() => changeView('cards')}>
+              Карточки
+            </button>
+          </div>
 
           <div className="project-graph-toolbar-actions">
             <button type="button" className="project-graph-current" onClick={() => centerNode(currentId, true)}>
@@ -253,37 +293,66 @@ function GraphDialog({ projectId, projectTitle, root, currentId, onDismiss }: Pr
             <div ref={plotRef} className="project-graph-frame" style={{ width: width * zoom, height: height * zoom }}>
               <div className="project-graph-plot" style={{ width, height, transform: `scale(${zoom})` }}>
                 <svg className="project-graph-connections" width={width} height={height} aria-hidden="true">
-                  {nodes.map((node) => node.parent && (
+                  {layout.view === 'cards' && layout.nodes.map((node) => node.parent && (
                     <path
                       key={node.task.id}
                       d={projectGraphEdge(node.parent, node)}
-                      className={currentPath.has(node.task.id) ? 'is-current' : undefined}
+                      className={currentPath.has(node.task.id)
+                        ? 'is-current'
+                        : node.task.type === 'TODO' ? 'is-todo' : undefined}
+                    />
+                  ))}
+                  {layout.view === 'branches' && layout.nodes.map((branch) => (
+                    <path
+                      key={branch.task.id}
+                      d={projectBranchPath(branch)}
+                      className={branch.task.type === 'TODO' ? 'project-graph-line is-todo' : 'project-graph-line'}
+                    />
+                  ))}
+                  {layout.view === 'branches' && layout.nodes.filter(({ task }) => currentPath.has(task.id)).map((branch, index, path) => (
+                    <path
+                      key={branch.task.id}
+                      d={projectBranchPath(branch, path[index + 1]?.forkX ?? branch.x + branch.labelWidth)}
+                      className={branch.task.type === 'TODO' ? 'project-graph-line is-todo is-current' : 'project-graph-line is-current'}
                     />
                   ))}
                 </svg>
-                {nodes.map(({ task, x, y }) => {
+                {nodes.map((node) => {
+                  const { task, x, y } = node;
                   const isTodo = task.type === 'TODO';
                   const isCurrent = task.id === currentId;
                   const to = task.id === root.id ? projectUrl : `${projectUrl}/${isTodo ? 'todo' : 'roadmap'}/${task.id}`;
+                  const branch = 'endX' in node ? node : null;
                   return (
                     <Link
                       key={task.id}
                       to={to}
                       data-node-id={task.id}
-                      className={`project-graph-node ${isTodo ? 'is-todo' : 'is-roadmap'}`}
+                      className={`${branch ? 'project-graph-branch' : 'project-graph-node'} ${isTodo ? 'is-todo' : 'is-roadmap'}`}
                       aria-current={isCurrent ? 'page' : undefined}
-                      style={{ left: x, top: y - GRAPH_NODE_HEIGHT / 2, width: GRAPH_NODE_WIDTH, height: GRAPH_NODE_HEIGHT }}
+                      aria-label={branch ? `${task.title} · ${isTodo ? 'ToDo' : 'RoadMap'}` : undefined}
+                      style={branch ? { left: x, top: y, width: branch.endX - x } : {
+                        left: x, top: y - GRAPH_NODE_HEIGHT / 2, width: GRAPH_NODE_WIDTH, height: GRAPH_NODE_HEIGHT,
+                      }}
                       title={task.title}
                       onClick={(event) => openNode(event, task.id)}
                     >
-                      <span className="project-graph-node-icon"><Icon name={isTodo ? 'tasks' : 'roadmap'} size={18} /></span>
-                      <span className="project-graph-node-copy">
-                        <span className="project-graph-node-type">
-                          {isTodo ? 'ToDo' : 'RoadMap'}
-                          {isCurrent && <span className="project-graph-node-current">Текущий</span>}
+                      {branch ? (
+                        <span className="project-graph-branch-label" style={{ maxWidth: branch.labelWidth }}>
+                          {task.title}
                         </span>
-                        <strong>{task.title}</strong>
-                      </span>
+                      ) : (
+                        <>
+                          <span className="project-graph-node-icon"><Icon name={isTodo ? 'tasks' : 'roadmap'} size={18} /></span>
+                          <span className="project-graph-node-copy">
+                            <span className="project-graph-node-type">
+                              {isTodo ? 'ToDo' : 'RoadMap'}
+                              {isCurrent && <span className="project-graph-node-current">Текущий</span>}
+                            </span>
+                            <strong>{task.title}</strong>
+                          </span>
+                        </>
+                      )}
                     </Link>
                   );
                 })}

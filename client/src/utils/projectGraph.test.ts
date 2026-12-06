@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TaskNode, TaskType } from '../types';
+import { layoutProjectBranches, projectBranchPath } from './projectBranches';
 import { GRAPH_NODE_HEIGHT, layoutProjectGraph } from './projectGraph';
 
 function task(id: number, type: TaskType, children: TaskNode[] = []): TaskNode {
@@ -52,5 +53,43 @@ describe('layoutProjectGraph', () => {
       expect(leaves[i].x).toBe(leaves[0].x);
       expect(leaves[i].y - leaves[i - 1].y).toBeGreaterThan(GRAPH_NODE_HEIGHT);
     }
+  });
+});
+
+describe('layoutProjectBranches', () => {
+  it('reserves separate rows and offsets forks so sibling lines do not cross', () => {
+    const graph = layoutProjectBranches(task(1, 'ROADMAP', [
+      task(2, 'ROADMAP', [task(6, 'TODO')]),
+      task(3, 'ROADMAP'),
+      task(4, 'TODO'),
+      task(5, 'ROADMAP'),
+    ]));
+    const byId = new Map(graph.nodes.map((node) => [node.task.id, node]));
+    const root = byId.get(1)!;
+    const upperFar = byId.get(2)!;
+    const upperNear = byId.get(3)!;
+    const lowerNear = byId.get(4)!;
+    const lowerFar = byId.get(5)!;
+    const nestedTodo = byId.get(6)!;
+
+    expect(new Set(graph.nodes.map(({ y }) => y)).size).toBe(graph.nodes.length);
+    expect(nestedTodo.y).toBeLessThan(upperFar.y);
+    expect(upperFar.y).toBeLessThan(upperNear.y);
+    expect(upperNear.y).toBeLessThan(root.y);
+    expect(root.y).toBeLessThan(lowerNear.y);
+    expect(lowerNear.y).toBeLessThan(lowerFar.y);
+    expect(upperFar.x).toBeLessThan(upperNear.forkX);
+    expect(lowerFar.x).toBeLessThan(lowerNear.forkX);
+    expect(root.endX).toBeGreaterThan(lowerNear.forkX);
+    expect(root.endX).toBe(Math.max(...graph.nodes.map(({ endX }) => endX)));
+    expect(projectBranchPath(nestedTodo)).toBe([
+      `M ${nestedTodo.forkX} ${upperFar.y}`,
+      `H ${nestedTodo.forkX + 6}`,
+      `Q ${nestedTodo.forkX + 20} ${upperFar.y} ${nestedTodo.forkX + 20} ${upperFar.y - 14}`,
+      `V ${nestedTodo.y + 14}`,
+      `Q ${nestedTodo.forkX + 20} ${nestedTodo.y} ${nestedTodo.forkX + 34} ${nestedTodo.y}`,
+      `H ${nestedTodo.endX}`,
+    ].join(' '));
+    expect(projectBranchPath(lowerNear)).toContain(`V ${lowerNear.y - 14}`);
   });
 });

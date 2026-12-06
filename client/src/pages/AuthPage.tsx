@@ -4,6 +4,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import Logo from '../components/Logo';
 
+// Декоративная мини-шкала: [отступ %, ширина %, тип]
+const BARS: [number, number, 'a' | 'b'][] = [
+  [0, 38, 'a'],
+  [30, 42, 'b'],
+  [12, 30, 'b'],
+  [52, 40, 'a'],
+];
+
 export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const isLogin = mode === 'login';
   const { login, register } = useAuth();
@@ -38,13 +46,29 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
   return (
     <div className="auth">
-      <header className="auth-brand">
-        <Logo />
-      </header>
+      <aside className="auth-aside">
+        <Logo height={40} />
+
+        <div>
+          <h1 className="auth-headline">Планы на любой срок, работа — на доске</h1>
+          <p className="auth-lead">
+            Дорожная карта без ограничений по времени и привычные канбан-доски для текущих задач —
+            в одном месте.
+          </p>
+        </div>
+
+        <div className="mini-timeline" aria-hidden="true">
+          {BARS.map(([left, width, kind], i) => (
+            <div className="mini-row" key={i}>
+              <span className={`mini-bar mini-${kind}`} style={{ left: `${left}%`, width: `${width}%` }} />
+            </div>
+          ))}
+        </div>
+      </aside>
 
       <main className="auth-main">
         <form className="auth-card" onSubmit={submit} noValidate>
-          <h1>{isLogin ? 'Вход в Vector' : 'Создание аккаунта'}</h1>
+          <h2>{isLogin ? 'Вход в Vector' : 'Создание аккаунта'}</h2>
 
           {!isLogin && (
             <label className="field">
