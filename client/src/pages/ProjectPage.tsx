@@ -164,9 +164,8 @@ export default function ProjectPage() {
               // вложенные задачи едут вместе с этапом
               await api.tasks.updateDates(task.id, startDate, endDate, true);
               await load();
-            } catch (e: any) {
-              setDragError(e.message ?? 'Не удалось изменить сроки');
-              throw e;
+            } catch (error) {
+              setDragError(error instanceof Error ? error.message : 'Не удалось изменить сроки');
             }
           }}
         />

@@ -1,0 +1,5 @@
+{
+  "all": true,
+  "include": ["app.js", "index.js", "config/**/*.js", "db/**/*.js", "middleware/**/*.js", "routes/**/*.js", "utils/**/*.js"],
+  "reporter": ["text-summary", "html", "lcov"]
+}

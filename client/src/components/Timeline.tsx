@@ -20,7 +20,7 @@ interface Props {
   onOpen: (task: TaskNode) => void;
   /** Можно ли тянуть и растягивать дорожки мышью (право руководителя) */
   canEdit?: boolean;
-  /** Новые даты после перетаскивания (ISO). Бросает ошибку, если сервер отказал. */
+  /** Сохранить даты после перетаскивания и обработать отказ сервера. */
   onChangeDates?: (task: TaskNode, startIso: string, endIso: string) => Promise<void>;
 }
 

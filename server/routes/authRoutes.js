@@ -15,6 +15,7 @@ const AVATAR_DIR = path.join(__dirname, '..', 'uploads', 'avatars');
 const AVATAR_URL_PREFIX = '/uploads/avatars/';
 
 const EMAIL_RE = /^\S+@\S+\.\S+$/;
+const MIN_PASSWORD_LENGTH = 6;
 
 /** Удаляет файл аватара с диска, если он был загружен на наш сервер */
 async function removeLocalAvatar(avatarUrl) {
@@ -72,6 +73,9 @@ router.post('/register', async (req, res) => {
     }
     if (username.length > 50) {
       return res.status(400).json({ message: 'Имя пользователя — не длиннее 50 символов' });
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ message: `Пароль должен быть не короче ${MIN_PASSWORD_LENGTH} символов` });
     }
 
     const candidate = await UserRepository.findByEmail(email);
@@ -273,8 +277,8 @@ router.patch('/profile/password', authMiddleware, async (req, res) => {
   try {
     const oldPassword = String(req.body.oldPassword ?? '');
     const newPassword = String(req.body.newPassword ?? '');
-    if (newPassword.length < 6) {
-      return res.status(400).json({ message: 'Новый пароль — не короче 6 символов' });
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ message: `Новый пароль — не короче ${MIN_PASSWORD_LENGTH} символов` });
     }
 
     // Ищем по id, а не по email из токена: после смены почты токен хранит старый email
