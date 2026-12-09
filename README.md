@@ -4,3 +4,5 @@
 
 [Vector Desktop для Windows, macOS и Linux](desktop/README.md)
 
+[Vector для Android](docs/ANDROID.md)
+

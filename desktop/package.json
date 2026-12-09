@@ -9,6 +9,8 @@
     "build:local": "node scripts/tauri.mjs local",
     "build:preview": "node scripts/tauri.mjs preview",
     "build:e2e": "node scripts/tauri.mjs e2e",
+    "android:build": "node scripts/tauri.mjs android",
+    "android:build:debug": "node scripts/tauri.mjs android-debug",
     "frontend:dev": "vite --config vite.config.mts",
     "frontend:build": "npm run typecheck && vite build --config vite.config.mts",
     "typecheck": "tsc -p tsconfig.json",

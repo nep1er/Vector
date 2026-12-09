@@ -1,0 +1,9 @@
+{
+  "app": {
+    "windows": [{ "label": "main", "title": "Vector", "create": false }],
+    "security": { "capabilities": ["main", "android-links"] }
+  },
+  "bundle": {
+    "android": { "minSdkVersion": 24 }
+  }
+}

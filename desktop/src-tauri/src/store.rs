@@ -6,6 +6,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use crate::vault::Vault;
 use aes_gcm::{
     aead::{Aead, AeadCore, OsRng, Payload},
     Aes256Gcm, KeyInit, Nonce,
@@ -36,7 +37,7 @@ pub(crate) enum Error {
     #[error("Не удалось открыть каталог данных Vector")]
     Io(#[from] std::io::Error),
     #[error("Системное хранилище учётных данных недоступно")]
-    Vault(#[from] keyring::Error),
+    Vault,
     #[error("Версия локальной базы новее версии приложения")]
     Schema,
     #[error("Локальные данные повреждены или недействительны")]
@@ -86,17 +87,17 @@ struct Active {
 
 pub(crate) struct Store {
     path: PathBuf,
-    service: String,
+    vault: Vault,
     origin: &'static str,
     db: Option<Connection>,
     active: Option<Active>,
 }
 
 impl Store {
-    pub fn new(path: PathBuf, service: String, origin: &'static str) -> Self {
+    pub fn new(path: PathBuf, vault: Vault, origin: &'static str) -> Self {
         Self {
             path,
-            service,
+            vault,
             origin,
             db: None,
             active: None,
@@ -126,10 +127,6 @@ impl Store {
         self.db.as_mut().ok_or(Error::Invalid)
     }
 
-    fn entry(&self) -> Result<keyring::Entry> {
-        Ok(keyring::Entry::new(&self.service, "offline-session-key")?)
-    }
-
     pub fn restore(&mut self) -> Result<Option<Restored>> {
         if self.origin.is_empty() {
             return Ok(None);
@@ -143,13 +140,9 @@ impl Store {
         else {
             return Ok(None);
         };
-        let key = match self.entry()?.get_secret() {
-            Ok(key) => Zeroizing::new(key),
-            Err(keyring::Error::NoEntry) => {
-                self.clear()?;
-                return Ok(None);
-            }
-            Err(error) => return Err(error.into()),
+        let Some(key) = self.vault.read()? else {
+            self.clear()?;
+            return Ok(None);
         };
         let Ok(mut session) = decrypt::<Session>(&key, SESSION_RECORD, &sealed) else {
             self.clear()?;
@@ -213,7 +206,7 @@ impl Store {
         self.active = None;
         // A crash between the vault and database writes leaves the old ciphertext unreadable.
         // Resume only after the new session and cleared snapshots commit together.
-        self.entry()?.set_secret(&key)?;
+        self.vault.write(&key)?;
         let tx = self.db()?.transaction()?;
         tx.execute("DELETE FROM snapshots", [])?;
         tx.execute(
@@ -232,12 +225,7 @@ impl Store {
 
     pub fn clear(&mut self) -> Result<()> {
         self.active = None;
-        let vault_result = self
-            .entry()
-            .and_then(|entry| match entry.delete_credential() {
-                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-                Err(error) => Err(error.into()),
-            });
+        let vault_result = self.vault.clear();
         let tx = self.db()?.transaction()?;
         tx.execute("DELETE FROM session", [])?;
         tx.execute("DELETE FROM snapshots", [])?;
@@ -437,13 +425,17 @@ fn decrypt<T: serde::de::DeserializeOwned>(key: &[u8], record: &str, sealed: &[u
     serde_json::from_slice(&Zeroizing::new(plain)).map_err(|_| Error::Invalid)
 }
 
-#[cfg(test)]
+#[cfg(all(test, desktop))]
 mod tests {
     use super::*;
     use serde_json::json;
 
     fn store_at(path: PathBuf, id: &str, key: &[u8]) -> Store {
-        let mut store = Store::new(path, "vector-tests".into(), "https://vector.invalid");
+        let mut store = Store::new(
+            path,
+            Vault::new("vector-tests".into()),
+            "https://vector.invalid",
+        );
         store.active = Some(Active {
             id: id.into(),
             user_id: 7,

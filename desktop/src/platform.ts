@@ -4,6 +4,7 @@ import type { User } from '../../client/src/types';
 import { cacheable, restorableRoute, unavailable } from './policy.mts';
 
 const apiOrigin = import.meta.env.VITE_API_URL ?? '';
+const android = import.meta.env.VITE_VECTOR_PLATFORM === 'android';
 const profilePath = '/api/auth/me';
 const routePath = '@route';
 
@@ -273,9 +274,19 @@ class Platform {
 
   async saveDownload(blob: Blob, fileName: string): Promise<void> {
     try {
-      await invoke('save_download', await blob.arrayBuffer(), {
-        headers: { 'x-vector-file-name': encodeURIComponent(fileName) },
-      });
+      if (android) {
+        const encoded = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(reader.error);
+          reader.onload = () => resolve(String(reader.result).split(',', 2)[1]);
+          reader.readAsDataURL(blob);
+        });
+        await invoke('save_download', { name: fileName, encoded });
+      } else {
+        await invoke('save_download', await blob.arrayBuffer(), {
+          headers: { 'x-vector-file-name': encodeURIComponent(fileName) },
+        });
+      }
     } catch (error) {
       throw new Error(typeof error === 'string' ? error : 'Не удалось сохранить файл.');
     }

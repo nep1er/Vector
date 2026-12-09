@@ -1,0 +1,10 @@
+{
+  "identifier": "android-links",
+  "description": "Open HTTP and HTTPS links from the local Android window in the system browser.",
+  "platforms": ["android"],
+  "windows": ["main"],
+  "permissions": [{
+    "identifier": "opener:allow-open-url",
+    "allow": [{ "url": "https://**" }, { "url": "http://**" }]
+  }]
+}

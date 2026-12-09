@@ -1,16 +1,25 @@
 mod store;
+mod vault;
 
 use std::{collections::BTreeMap, io::Write, sync::Mutex};
 
+#[cfg(target_os = "android")]
+use base64::{engine::general_purpose::STANDARD, Engine};
+#[cfg(desktop)]
 use percent_encoding::percent_decode_str;
 use serde_json::Value;
+#[cfg(desktop)]
+use tauri::webview::NewWindowResponse;
 use tauri::{
     ipc::{InvokeBody, Request},
-    webview::NewWindowResponse,
     AppHandle, Manager, Url, WebviewWindowBuilder,
 };
 use tauri_plugin_dialog::DialogExt;
+#[cfg(target_os = "android")]
+use tauri_plugin_fs::{FsExt, OpenOptions};
+#[cfg(desktop)]
 use tauri_plugin_opener::OpenerExt;
+#[cfg(desktop)]
 use tempfile::NamedTempFile;
 
 use store::{Restored, Snapshot, Started, Store};
@@ -79,10 +88,32 @@ async fn write_preference(app: AppHandle, name: String, value: String) -> Result
 
 #[tauri::command]
 async fn save_download(app: AppHandle, request: Request<'_>) -> Result<(), String> {
+    let (name, bytes) = download_payload(request)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dialog = app.dialog().file().set_file_name(name);
+        #[cfg(desktop)]
+        let dialog = match app.get_webview_window("main") {
+            Some(window) => dialog.set_parent(&window),
+            None => dialog,
+        };
+        let Some(destination) = dialog.blocking_save_file() else {
+            return Ok(());
+        };
+        write_download(&app, destination, &bytes)
+    })
+    .await
+    .map_err(|_| "Не удалось сохранить файл".to_owned())?
+    .map_err(str::to_owned)
+}
+
+const MAX_FILE_SIZE: usize = 25 * 1024 * 1024;
+
+#[cfg(desktop)]
+fn download_payload(request: Request<'_>) -> Result<(String, Vec<u8>), String> {
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("Недопустимый формат файла".into());
     };
-    if bytes.len() > 25 * 1024 * 1024 {
+    if bytes.len() > MAX_FILE_SIZE {
         return Err("Файл превышает 25 МБ".into());
     }
     let name = request
@@ -92,32 +123,68 @@ async fn save_download(app: AppHandle, request: Request<'_>) -> Result<(), Strin
         .and_then(|value| percent_decode_str(value).decode_utf8().ok())
         .map(|value| safe_file_name(&value))
         .unwrap_or_else(|| "file".to_owned());
-    let bytes = bytes.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut dialog = app.dialog().file().set_file_name(name);
-        if let Some(window) = app.get_webview_window("main") {
-            dialog = dialog.set_parent(&window);
-        }
-        let Some(destination) = dialog.blocking_save_file() else {
-            return Ok(());
-        };
-        let destination = destination
-            .into_path()
-            .map_err(|_| "Недопустимый путь к файлу")?;
-        let parent = destination.parent().ok_or("Недопустимый путь к файлу")?;
-        let mut file = NamedTempFile::new_in(parent).map_err(|_| "Не удалось создать файл")?;
-        file.write_all(&bytes)
-            .map_err(|_| "Не удалось записать файл")?;
-        file.as_file()
-            .sync_all()
-            .map_err(|_| "Не удалось записать файл")?;
-        file.persist(destination)
-            .map_err(|_| "Не удалось сохранить файл")?;
-        Ok(())
-    })
-    .await
-    .map_err(|_| "Не удалось сохранить файл".to_owned())?
-    .map_err(str::to_owned)
+    Ok((name, bytes.clone()))
+}
+
+#[cfg(target_os = "android")]
+fn download_payload(request: Request<'_>) -> Result<(String, Vec<u8>), String> {
+    // Android Tauri IPC transports JSON even when other platforms support raw bytes.
+    let InvokeBody::Json(payload) = request.body() else {
+        return Err("Недопустимый формат файла".into());
+    };
+    let encoded = payload["encoded"]
+        .as_str()
+        .ok_or("Недопустимый формат файла")?;
+    if encoded.len() > MAX_FILE_SIZE.div_ceil(3) * 4 {
+        return Err("Файл превышает 25 МБ".into());
+    }
+    let bytes = STANDARD
+        .decode(encoded)
+        .map_err(|_| "Недопустимый формат файла")?;
+    if bytes.len() > MAX_FILE_SIZE {
+        return Err("Файл превышает 25 МБ".into());
+    }
+    Ok((
+        safe_file_name(payload["name"].as_str().unwrap_or("file")),
+        bytes,
+    ))
+}
+
+#[cfg(desktop)]
+fn write_download(
+    _app: &AppHandle,
+    destination: tauri_plugin_dialog::FilePath,
+    bytes: &[u8],
+) -> Result<(), &'static str> {
+    let destination = destination
+        .into_path()
+        .map_err(|_| "Недопустимый путь к файлу")?;
+    let parent = destination.parent().ok_or("Недопустимый путь к файлу")?;
+    let mut file = NamedTempFile::new_in(parent).map_err(|_| "Не удалось создать файл")?;
+    file.write_all(bytes)
+        .map_err(|_| "Не удалось записать файл")?;
+    file.as_file()
+        .sync_all()
+        .map_err(|_| "Не удалось записать файл")?;
+    file.persist(destination)
+        .map_err(|_| "Не удалось сохранить файл")?;
+    Ok(())
+}
+
+#[cfg(target_os = "android")]
+fn write_download(
+    app: &AppHandle,
+    destination: tauri_plugin_dialog::FilePath,
+    bytes: &[u8],
+) -> Result<(), &'static str> {
+    let mut options = OpenOptions::new();
+    options.write(true).truncate(true);
+    let mut file = app
+        .fs()
+        .open(destination, options)
+        .map_err(|_| "Не удалось открыть выбранный файл")?;
+    file.write_all(bytes)
+        .map_err(|_| "Не удалось записать файл")
 }
 
 fn safe_file_name(name: &str) -> String {
@@ -140,6 +207,7 @@ fn safe_file_name(name: &str) -> String {
     }
 }
 
+#[cfg(desktop)]
 fn external_url(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https")
         && url.has_host()
@@ -157,6 +225,7 @@ fn local_page(url: &Url, origin: &Url) -> bool {
         && url.query().is_none()
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
@@ -177,39 +246,46 @@ pub fn run() {
                 )
                 .build(),
         );
+    #[cfg(target_os = "android")]
+    let builder = builder
+        .plugin(vault::init())
+        .plugin(tauri_plugin_fs::init());
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_opener::Builder::new()
-                .open_js_links_on_click(false)
+                .open_js_links_on_click(cfg!(target_os = "android"))
                 .build(),
         )
         .setup(|app| {
             let path = app.path().app_local_data_dir()?.join("offline.sqlite");
             let origin = option_env!("VECTOR_DESKTOP_API_ORIGIN").unwrap_or("");
-            app.manage(Mutex::new(Store::new(
-                path,
-                app.config().identifier.clone(),
-                origin,
-            )));
+            #[cfg(desktop)]
+            let vault = vault::Vault::new(app.config().identifier.clone());
+            #[cfg(target_os = "android")]
+            let vault = app.state::<vault::Vault>().inner().clone();
+            app.manage(Mutex::new(Store::new(path, vault, origin)));
 
             let local = if tauri::is_dev() {
                 app.config().build.dev_url.clone().expect("local Vite URL")
-            } else if cfg!(windows) {
+            } else if cfg!(any(windows, target_os = "android")) {
                 Url::parse("http://tauri.localhost/")?
             } else {
                 Url::parse("tauri://localhost/")?
             };
-            let app_handle = app.handle().clone();
             let window = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
-                .on_navigation(move |url| local_page(url, &local))
-                .on_new_window(move |url, _| {
+                .on_navigation(move |url| local_page(url, &local));
+            #[cfg(desktop)]
+            let window = {
+                let app_handle = app.handle().clone();
+                window.on_new_window(move |url, _| {
                     if external_url(&url) {
                         let _ = app_handle.opener().open_url(url.as_str(), None::<&str>);
                     }
                     NewWindowResponse::Deny
                 })
-                .build()?;
+            };
+            let window = window.build()?;
             window.show()?;
             Ok(())
         })

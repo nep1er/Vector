@@ -6,6 +6,9 @@ license = "Apache-2.0"
 repository = "https://github.com/nep1er/Vector"
 edition = "2021"
 
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -36,3 +39,6 @@ keyring = { version = "3.6.3", features = ["apple-native"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+tauri-plugin-fs = "2"
