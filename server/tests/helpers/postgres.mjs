@@ -11,6 +11,13 @@ const scripts = [
   '../../db/migrations/010_extensions.sql',
 ];
 
+export async function applyProjectFixture(execute) {
+  for (const script of scripts) {
+    const sql = await readFile(new URL(script, import.meta.url), 'utf8');
+    await execute(sql);
+  }
+}
+
 export async function createPostgresFixture(connectionString) {
   const schema = 'vector_test_' + randomUUID().replaceAll('-', '');
   const admin = new pg.Pool({ connectionString, connectionTimeoutMillis: 5_000 });
@@ -34,10 +41,7 @@ export async function createPostgresFixture(connectionString) {
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`);
     created = true;
-    for (const script of scripts) {
-      const sql = await readFile(new URL(script, import.meta.url), 'utf8');
-      await pool.query(sql);
-    }
+    await applyProjectFixture((sql) => pool.query(sql));
     return { pool, close };
   } catch (error) {
     await close();

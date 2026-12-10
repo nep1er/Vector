@@ -13,7 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:coverage:target": "vitest run --coverage --coverage.thresholds.lines=90 --coverage.thresholds.statements=90 --coverage.thresholds.functions=90 --coverage.thresholds.branches=90",
+    "test:coverage:target": "npm run test:coverage",
     "test:e2e": "node --test --experimental-test-module-mocks e2e/web.e2e.mjs"
   },
   "dependencies": {

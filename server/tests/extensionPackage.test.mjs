@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
 import fs from 'node:fs';
-import { analyzePackage } from '../utils/extensionPackage.js';
+import { analyzePackage, compareSemver, validateManifest } from '../utils/extensionPackage.js';
 
 /** Минимальный .zip-писатель (в тестах нужен контроль над именами, режимами и сжатием, чего нет у обычных архиваторов) */
 function makeZip(entries) {
@@ -117,4 +117,47 @@ test('guards: неизвестный тип и отсутствие права g
   await bad('no-perm', [{ name: 'manifest.json', data: manifest({ guards: [g] }) }, ...base().slice(1)], /guard:task-status/);
   await bad('type', [{ name: 'manifest.json', data: manifest({ permissions: ['ui:view', 'guard:task-status', 'data:write'], guards: [{ ...g, type: 'exec' }] }) }, ...base().slice(1)]);
   await bad('status', [{ name: 'manifest.json', data: manifest({ permissions: ['ui:view', 'guard:task-status', 'data:write'], guards: [{ ...g, statuses: [99] }] }) }, ...base().slice(1)]);
+});
+
+test('версии сравниваются численно по трём компонентам', () => {
+  assert.equal(compareSemver('1.9.9', '2.0.0'), -1);
+  assert.equal(compareSemver('2.10.0', '2.9.9'), 1);
+  assert.equal(compareSemver('2.9.1', '2.9.0'), 1);
+  assert.equal(compareSemver('2.9.1', '2.9.1'), 0);
+});
+
+test('манифест сообщает ошибки полей и предупреждает о неизвестных метаданных', () => {
+  const files = new Map(base().map(({ name, data }) => [name, Buffer.from(data)]));
+  assert.equal(validateManifest([], files).manifest, null);
+  const invalid = validateManifest({
+    apiVersion: 2, id: '', name: null, version: null, description: 1, author: 1,
+    icon: 'app.js', permissions: 'ui:view', views: {}, unknown: true,
+  }, files);
+  for (const field of ['apiVersion', 'id', 'name', 'version', 'description', 'author', 'icon', 'permissions', 'views']) {
+    assert.ok(invalid.errors.some((message) => message.includes(': ' + field)), field);
+  }
+  assert.match(invalid.warnings.join('\n'), /unknown/);
+  assert.deepEqual(invalid.manifest.permissions, []);
+  const duplicates = validateManifest(JSON.parse(manifest({ permissions: Array(21).fill('ui:view') })), files);
+  assert.match(duplicates.errors.join('\n'), /слишком много прав/);
+  assert.match(duplicates.errors.join('\n'), /повторяются/);
+});
+
+test('панель использует высоту по умолчанию, границы высоты и уникальные идентификаторы', () => {
+  const files = new Map(base().map(({ name, data }) => [name, Buffer.from(data)]));
+  const panel = { id: 'notes', title: ' Заметки ', entry: 'index.html' };
+  const config = JSON.parse(manifest({ views: [], permissions: ['ui:task-panel'], taskPanels: [panel] }));
+  const valid = validateManifest(config, files);
+  assert.deepEqual(valid.errors, []);
+  assert.deepEqual(valid.manifest.taskPanels, [{ ...panel, title: 'Заметки', height: 200 }]);
+  for (const height of [80, 600]) {
+    assert.deepEqual(validateManifest({ ...config, taskPanels: [{ ...panel, height }] }, files).errors, []);
+  }
+  for (const height of [79, 601, 80.5]) {
+    assert.match(validateManifest({ ...config, taskPanels: [{ ...panel, height }] }, files).errors.join('\n'), /taskPanels.height/);
+  }
+  const invalid = validateManifest({ ...config, taskPanels: [panel, null, { ...panel, entry: 'app.js' }] }, files);
+  assert.match(invalid.errors.join('\n'), /повторяется id/);
+  assert.match(invalid.errors.join('\n'), /должен быть .html/);
+  assert.match(invalid.errors.join('\n'), /у каждого элемента нужны/);
 });

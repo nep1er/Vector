@@ -91,6 +91,61 @@ async function submitLogin(driver, email, value) {
   await (await visible(driver, 'form button[type="submit"], .auth-card button')).click();
 }
 
+async function createForBrowser(actor, route, body) {
+  const response = await fetch(http.url + '/api' + route, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + actor.token, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const record = await response.json();
+  assert.equal(response.status, 201, JSON.stringify(record));
+  return record;
+}
+
+test('WEB-05: поиск по графу проекта открывает вложенный этап', { timeout: 60_000 }, async (t) => {
+  const owner = await register('browser-graph');
+  const project = await createForBrowser(owner, '/projects', { title: 'Граф для Selenium' });
+  const stage = await createForBrowser(owner, '/tasks/projects/' + project.id + '/roadmap', { title: 'Подготовка выпуска' });
+  const projectUrl = http.url + '/projects/' + project.id;
+  await withChrome(t, 'web-05', async (driver) => {
+    await driver.get(http.url + '/login');
+    await submitLogin(driver, owner.email, password);
+    await visible(driver, '.page-head h1');
+    await driver.get(projectUrl);
+    await (await visible(driver, 'button[aria-label="Граф проекта"]')).click();
+    const graph = 'dialog[open][aria-label="Граф проекта"]';
+    const input = await visible(driver, graph + ' input[type="search"]');
+    await input.sendKeys('ВЫПУСКА');
+    const result = await visible(driver, graph + ' .project-graph-results button');
+    assert.match(await result.getText(), /Подготовка выпуска/);
+    await result.click();
+    const link = await visible(driver, graph + ' [data-node-id="' + stage.id + '"]');
+    assert.equal(await driver.executeScript('return document.activeElement === arguments[0]', link), true);
+    await (await visible(driver, graph + ' .project-graph-view-switch button:last-child')).click();
+    await (await visible(driver, graph + ' [data-node-id="' + stage.id + '"]')).click();
+    await driver.wait(until.urlIs(projectUrl + '/roadmap/' + stage.id), 10_000);
+    assert.equal((await driver.findElements(By.css(graph))).length, 0);
+    await (await visible(driver, 'button[aria-label="Граф проекта"]')).click();
+    assert.equal(await (await visible(driver, graph + ' .project-graph-view-switch button:last-child')).getAttribute('aria-pressed'), 'true');
+  });
+});
+
+test('WEB-06: удалённая из проекта страница расширения показывает причину недоступности', { timeout: 60_000 }, async (t) => {
+  const owner = await register('browser-extension-missing');
+  const project = await createForBrowser(owner, '/projects', { title: 'Проект без расширений' });
+  const projectUrl = http.url + '/projects/' + project.id;
+  await withChrome(t, 'web-06', async (driver) => {
+    await driver.get(http.url + '/login');
+    await submitLogin(driver, owner.email, password);
+    await visible(driver, '.page-head h1');
+    await driver.get(projectUrl + '/ext/9999/overview');
+    assert.equal(await (await visible(driver, '.ext-page .notice-err')).getText(), 'Расширение не подключено к этому проекту');
+    assert.equal((await driver.findElements(By.css('.ext-page iframe'))).length, 0);
+    await (await visible(driver, '.ext-page a')).click();
+    await driver.wait(until.urlIs(projectUrl), 10_000);
+  });
+});
+
 test('WEB-01: отказ при неверном пароле, повторный вход и выход', { timeout: 60_000 }, async (t) => {
   const { email } = await register('browser-login');
   await withChrome(t, 'web-01', async (driver) => {

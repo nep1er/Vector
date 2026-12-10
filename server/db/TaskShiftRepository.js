@@ -9,14 +9,16 @@ const MAX_SHIFT_DAYS = 3650;
 export function parseShift({ roadmapId, fromDate, days }) {
   const rid = Number(roadmapId);
   if (!Number.isInteger(rid)) throw new Error('400: Укажите roadmapId');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fromDate ?? '')) || Number.isNaN(Date.parse(`${fromDate}T00:00:00Z`))) {
+  const date = String(fromDate ?? '');
+  const timestamp = Date.parse(`${date}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== date) {
     throw new Error('400: Укажите дату в формате ГГГГ-ММ-ДД');
   }
   const d = Number(days);
   if (!Number.isInteger(d) || d === 0 || Math.abs(d) > MAX_SHIFT_DAYS) {
     throw new Error(`400: Срок — целое число дней от 1 до ${MAX_SHIFT_DAYS} (со знаком «минус» — перенос назад)`);
   }
-  return { roadmapId: rid, fromDate: String(fromDate), days: d };
+  return { roadmapId: rid, fromDate: date, days: d };
 }
 
 const shiftIso = (iso, days) => (iso ? new Date(new Date(iso).getTime() + days * DAY).toISOString() : null);

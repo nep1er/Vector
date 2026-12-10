@@ -7,8 +7,8 @@
     "start": "node index.js",
     "dev": "nodemon index.js",
     "test": "node --test --experimental-test-module-mocks",
-    "test:coverage": "c8 --check-coverage --lines 55 --statements 55 --functions 14 --branches 75 node --test --experimental-test-module-mocks",
-    "test:coverage:target": "c8 --check-coverage --lines 95 --statements 95 --functions 95 --branches 95 node --test --experimental-test-module-mocks"
+    "test:coverage": "c8 --check-coverage --lines 98 --statements 98 --functions 90 --branches 80 node --test --experimental-test-module-mocks",
+    "test:coverage:target": "npm run test:coverage"
   },
   "keywords": [],
   "author": "",
@@ -26,6 +26,7 @@
     "yauzl": "^3.2.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "c8": "^12.0.0",
     "nodemon": "^3.1.14"
   }

@@ -8,13 +8,17 @@ import type { ProjectExtension } from '../types';
 export default function ExtensionViewPage() {
   const { projectId, extensionId, viewId } = useParams();
   const pid = Number(projectId);
-  const [ext, setExt] = useState<ProjectExtension | null>(null);
+  const [ext, setExt] = useState<ProjectExtension | null>();
   const [error, setError] = useState('');
 
   useEffect(() => {
+    let active = true;
+    setExt(undefined);
+    setError('');
     api.extensions.forProject(pid)
-      .then((list) => setExt(list.find((x) => x.extension_id === Number(extensionId)) ?? null))
-      .catch((e) => setError(e.message));
+      .then((list) => { if (active) setExt(list.find((x) => x.extension_id === Number(extensionId)) ?? null); })
+      .catch((e) => { if (active) setError(e.message); });
+    return () => { active = false; };
   }, [pid, extensionId]);
 
   const view = ext?.manifest.views.find((v) => v.id === viewId);
@@ -28,8 +32,8 @@ export default function ExtensionViewPage() {
         {ext && <small className="muted">{ext.name} v{ext.version} · автор {ext.author_name}</small>}
       </header>
       {error && <div className="notice notice-err">{error}</div>}
-      {ext && reason && <div className="notice notice-err">{reason}</div>}
-      {!ext && !error && <p className="muted">Загрузка…</p>}
+      {!error && ext !== undefined && reason && <div className="notice notice-err">{reason}</div>}
+      {ext === undefined && !error && <p className="muted">Загрузка…</p>}
       {ext && !reason && view && (
         <ExtensionFrame
           src={extFileUrl(ext.version_id, view.entry)}
