@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
 import fs from 'node:fs';
-import { analyzePackage, compareSemver, validateManifest } from '../utils/extensionPackage.js';
+import { analyzePackage, compareSemver, validateManifest } from '../../utils/extensionPackage.js';
 
 /** Минимальный .zip-писатель (в тестах нужен контроль над именами, режимами и сжатием, чего нет у обычных архиваторов) */
 function makeZip(entries) {
@@ -59,7 +59,7 @@ test('хороший пакет проходит', async () => {
 });
 
 test('пример task-timeline проходит без предупреждений', async () => {
-  const r = await analyzePackage(fs.readFileSync(new URL('../../extensions/examples/task-timeline.zip', import.meta.url)));
+  const r = await analyzePackage(fs.readFileSync(new URL('../../../extensions/examples/task-timeline.zip', import.meta.url)));
   assert.equal(r.ok, true, r.errors.join('; '));
   assert.deepEqual(r.warnings, []);
 });
@@ -108,7 +108,7 @@ test('eval/fetch в JS — только предупреждение', async () 
 });
 
 test('пример task-dependencies проходит и объявляет страж', async () => {
-  const r = await analyzePackage(fs.readFileSync(new URL('../../extensions/examples/task-dependencies.zip', import.meta.url)));
+  const r = await analyzePackage(fs.readFileSync(new URL('../../../extensions/examples/task-dependencies.zip', import.meta.url)));
   assert.equal(r.ok, true, r.errors.join('; '));
   assert.equal(r.manifest.guards[0].type, 'task-blocked-by');
 });

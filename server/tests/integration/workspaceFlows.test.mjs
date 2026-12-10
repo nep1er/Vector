@@ -4,20 +4,20 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, mock, test } from 'node:test';
-import { mockServerModule } from './helpers/http.mjs';
-import { listen } from './helpers/listen.mjs';
-import { createMemoryPostgres } from './helpers/memoryPostgres.mjs';
+import { mockServerModule } from '../helpers/http.mjs';
+import { listen } from '../helpers/listen.mjs';
+import { createMemoryPostgres } from '../helpers/memoryPostgres.mjs';
 
 const db = await createMemoryPostgres(
-  new URL('./fixtures/workspace.sql', import.meta.url),
-  new URL('../db/migrations/007_task_shift_history.sql', import.meta.url),
-  new URL('../db/migrations/011_extension_data.sql', import.meta.url),
+  new URL('../fixtures/workspace.sql', import.meta.url),
+  new URL('../../db/migrations/007_task_shift_history.sql', import.meta.url),
+  new URL('../../db/migrations/011_extension_data.sql', import.meta.url),
 );
 after(() => db.close());
 const temp = await fs.mkdtemp(path.join(tmpdir(), 'vector-workspace-http-'));
 process.env.STORAGE_DIR = path.join(temp, 'files');
 after(() => fs.rm(temp, { recursive: true, force: true }));
-const avatarRoot = fileURLToPath(new URL('../uploads/', import.meta.url));
+const avatarRoot = fileURLToPath(new URL('../../uploads/', import.meta.url));
 const isolateAvatar = (file) => file.startsWith(avatarRoot) ? path.join(temp, 'avatars', path.relative(avatarRoot, file)) : file;
 mock.module('fs/promises', {
   defaultExport: {
@@ -29,32 +29,32 @@ mock.module('fs/promises', {
 });
 mockServerModule('config/db.js', { pool: db.pool });
 const removeProjectDir = mock.fn(async () => {});
-const fileStore = await import('../utils/fileStore.js');
+const fileStore = await import('../../utils/fileStore.js');
 const removeFile = mock.fn(fileStore.removeFile);
 mockServerModule('utils/fileStore.js', { ...fileStore, removeProjectDir, removeFile });
 process.env.JWT_SECRET = 'vector-workspace-http-test';
-const { default: app } = await import('../app.js');
+const { default: app } = await import('../../app.js');
 const http = await listen(app);
 after(() => http.close());
-const { generateToken } = await import('../middleware/authMiddleware.js');
-const { UserRepository: users } = await import('../db/UserRepository.js');
-const { TaskRepository: tasks } = await import('../db/TaskRepository.js');
-const { TaskVisibilityRepository: visibility } = await import('../db/TaskVisibilityRepository.js');
-const { RoleRepository: roles } = await import('../db/RoleRepository.js');
-const { ProjectRepository: projects } = await import('../db/ProjectRepository.js');
-const { StorageRepository: storage } = await import('../db/StorageRepository.js');
-const { TaskTagRepository: taskTags } = await import('../db/TaskTagRepository.js');
-const { KanbanTagRepository: kanbanTags } = await import('../db/KanbanTagRepository.js');
-const { TodoRepository } = await import('../db/TodoRepository.js');
-const { InvitationRepository } = await import('../db/InvitationRepository.js');
-const { FriendRepository } = await import('../db/FriendRepository.js');
-const { NotificationRepository } = await import('../db/NotificationRepository.js');
-const { TaskShiftRepository } = await import('../db/TaskShiftRepository.js');
-const { DashboardRepository } = await import('../db/DashboardRepository.js');
-const { MyTasksRepository } = await import('../db/MyTasksRepository.js');
-const { CommentRepository } = await import('../db/CommentRepository.js');
-const { FileRepository } = await import('../db/FileRepository.js');
-const { ExtensionRepository } = await import('../db/ExtensionRepository.js');
+const { generateToken } = await import('../../middleware/authMiddleware.js');
+const { UserRepository: users } = await import('../../db/UserRepository.js');
+const { TaskRepository: tasks } = await import('../../db/TaskRepository.js');
+const { TaskVisibilityRepository: visibility } = await import('../../db/TaskVisibilityRepository.js');
+const { RoleRepository: roles } = await import('../../db/RoleRepository.js');
+const { ProjectRepository: projects } = await import('../../db/ProjectRepository.js');
+const { StorageRepository: storage } = await import('../../db/StorageRepository.js');
+const { TaskTagRepository: taskTags } = await import('../../db/TaskTagRepository.js');
+const { KanbanTagRepository: kanbanTags } = await import('../../db/KanbanTagRepository.js');
+const { TodoRepository } = await import('../../db/TodoRepository.js');
+const { InvitationRepository } = await import('../../db/InvitationRepository.js');
+const { FriendRepository } = await import('../../db/FriendRepository.js');
+const { NotificationRepository } = await import('../../db/NotificationRepository.js');
+const { TaskShiftRepository } = await import('../../db/TaskShiftRepository.js');
+const { DashboardRepository } = await import('../../db/DashboardRepository.js');
+const { MyTasksRepository } = await import('../../db/MyTasksRepository.js');
+const { CommentRepository } = await import('../../db/CommentRepository.js');
+const { FileRepository } = await import('../../db/FileRepository.js');
+const { ExtensionRepository } = await import('../../db/ExtensionRepository.js');
 
 async function user(name) {
   const record = await users.createUser(name, name + '@example.test', 'fixture-hash');

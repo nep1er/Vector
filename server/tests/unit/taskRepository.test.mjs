@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
-import { mockServerModule } from './helpers/http.mjs';
+import { mockServerModule } from '../helpers/http.mjs';
 
 const query = mock.fn();
 mockServerModule('config/db.js', { pool: { query } });
-const { TaskRepository } = await import('../db/TaskRepository.js');
+const { TaskRepository } = await import('../../db/TaskRepository.js');
 
 const role = (id) => ({ id, name: 'Роль ' + id });
 const node = (id, parent_roadmap_id, visible_roles = []) => ({ id, parent_roadmap_id, visible_roles });

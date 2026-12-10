@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vector-store-'));
 process.env.STORAGE_DIR = dir;
-const store = await import('../utils/fileStore.js');
+const store = await import('../../utils/fileStore.js');
 after(() => fs.rm(dir, { recursive: true, force: true }));
 
 test('readUploadName: убирает путь и управляющие символы', () => {

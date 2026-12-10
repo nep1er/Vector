@@ -1,8 +1,8 @@
 // Система: обработка ошибок API (utils/httpError.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sendError } from '../utils/httpError.js';
-import { fakeRes } from './helpers/http.mjs';
+import { sendError } from '../../utils/httpError.js';
+import { fakeRes } from '../helpers/http.mjs';
 
 const silent = (fn) => {
   const orig = console.error;

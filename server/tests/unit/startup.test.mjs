@@ -6,9 +6,9 @@ test('запуск использует настроенный порт и со�
   process.env.PORT = '43123';
   const listen = t.mock.fn((_port, started) => started());
   const log = t.mock.method(console, 'log', () => {});
-  const stub = mock.module(new URL('../app.js', import.meta.url).href, { defaultExport: { listen } });
+  const stub = mock.module(new URL('../../app.js', import.meta.url).href, { defaultExport: { listen } });
   try {
-    await import('../index.js');
+    await import('../../index.js');
     assert.equal(listen.mock.calls[0].arguments[0], '43123');
     assert.ok(log.mock.calls.some((item) => item.arguments[0].includes('http://localhost:43123/docs')));
   } finally {
@@ -26,7 +26,7 @@ test('пул PostgreSQL преобразует bigint и регистрируе�
   const log = t.mock.method(console, 'log', () => {});
   const onError = t.mock.method(console, 'error', () => {});
   try {
-    assert.equal((await import('../config/db.js')).pool, pool);
+    assert.equal((await import('../../config/db.js')).pool, pool);
     const [oid, parse] = parser.mock.calls[0].arguments;
     assert.equal(oid, 20);
     assert.equal(parse('4096'), 4096);

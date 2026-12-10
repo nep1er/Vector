@@ -1,14 +1,14 @@
 // Система: глобальные роли платформы (middleware/platformMiddleware.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mockServerModule, run } from './helpers/http.mjs';
+import { mockServerModule, run } from '../helpers/http.mjs';
 
 let role = 'USER';
 let fail = false;
 mockServerModule('db/PlatformRepository.js', {
   PlatformRepository: { getRole: async () => { if (fail) throw new Error('db'); return role; } },
 });
-const { requirePlatformRole } = await import('../middleware/platformMiddleware.js');
+const { requirePlatformRole } = await import('../../middleware/platformMiddleware.js');
 const req = () => ({ user: { id: 1 } });
 
 test('обычный пользователь не проходит ни проверку MODERATOR, ни ADMIN', async () => {

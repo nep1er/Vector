@@ -8,7 +8,10 @@
     "dev": "nodemon index.js",
     "test": "node --test --experimental-test-module-mocks",
     "test:coverage": "c8 --check-coverage --lines 98 --statements 98 --functions 90 --branches 80 node --test --experimental-test-module-mocks",
-    "test:coverage:target": "npm run test:coverage"
+    "test:coverage:target": "npm run test:coverage",
+    "test:unit": "node --test --experimental-test-module-mocks \"tests/unit/*.test.mjs\"",
+    "test:integration": "node --test --experimental-test-module-mocks \"tests/integration/*.test.mjs\"",
+    "test:smoke": "node --test --experimental-test-module-mocks \"tests/smoke/*.test.mjs\""
   },
   "keywords": [],
   "author": "",

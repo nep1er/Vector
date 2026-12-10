@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, mock, test } from 'node:test';
 import bcrypt from 'bcrypt';
-import { generateToken } from '../middleware/authMiddleware.js';
-import { mockServerModule } from './helpers/http.mjs';
-import { listen } from './helpers/listen.mjs';
+import { generateToken } from '../../middleware/authMiddleware.js';
+import { mockServerModule } from '../helpers/http.mjs';
+import { listen } from '../helpers/listen.mjs';
 
 const password = 'example-password';
 const profile = { id: 21, username: 'Tester', email: 'tester@example.test', avatar_url: null };
@@ -25,7 +25,7 @@ mockServerModule('db/UserRepository.js', { UserRepository: users });
 let http;
 
 before(async () => {
-  const { default: app } = await import('../app.js');
+  const { default: app } = await import('../../app.js');
   http = await listen(app);
 });
 after(() => http?.close());

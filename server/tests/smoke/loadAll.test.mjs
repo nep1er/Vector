@@ -4,11 +4,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { mockServerModule } from './helpers/http.mjs';
+import { mockServerModule } from '../helpers/http.mjs';
 
 mockServerModule('config/db.js', { pool: { query: async () => ({ rows: [] }), connect: async () => ({}) } });
 
-const root = new URL('../', import.meta.url);
+const root = new URL('../../', import.meta.url);
 const list = (dir) =>
   fs.readdirSync(fileURLToPath(new URL(dir, root))).filter((f) => f.endsWith('.js')).sort();
 

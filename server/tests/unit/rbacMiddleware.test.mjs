@@ -1,7 +1,7 @@
 // Система: права доступа в проекте (middleware/rbacMiddleware.js), БД подменена
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mockServerModule, run } from './helpers/http.mjs';
+import { mockServerModule, run } from '../helpers/http.mjs';
 
 const state = { perms: [], task: null, canSee: true, rows: [] };
 mockServerModule('config/db.js', { pool: { query: async () => ({ rows: state.rows }) } });
@@ -13,7 +13,7 @@ mockServerModule('db/TaskRepository.js', { TaskRepository: { findById: async () 
 mockServerModule('db/TaskVisibilityRepository.js', {
   TaskVisibilityRepository: { canSee: async () => state.canSee },
 });
-const rbac = await import('../middleware/rbacMiddleware.js');
+const rbac = await import('../../middleware/rbacMiddleware.js');
 
 beforeEach(() => Object.assign(state, { perms: [], task: null, canSee: true, rows: [] }));
 const req = (extra = {}) => ({ user: { id: 5 }, params: {}, body: {}, ...extra });

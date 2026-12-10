@@ -14,7 +14,10 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:coverage:target": "npm run test:coverage",
-    "test:e2e": "node --test --experimental-test-module-mocks e2e/web.e2e.mjs"
+    "test:e2e": "node --test --experimental-test-module-mocks e2e/web.e2e.mjs",
+    "test:unit": "vitest run src --exclude \"**/*.test.tsx\"",
+    "test:components": "vitest run src --exclude \"**/*.test.ts\"",
+    "test:contract": "vitest run tests/contract"
   },
   "dependencies": {
     "react": "^19.0.0",

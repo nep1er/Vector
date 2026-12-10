@@ -1,11 +1,11 @@
 // Система: «Смещение сроков» — проверка входных параметров (db/TaskShiftRepository.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mockServerModule } from './helpers/http.mjs';
+import { mockServerModule } from '../helpers/http.mjs';
 
 mockServerModule('config/db.js', { pool: { query: async () => ({ rows: [] }) } });
 mockServerModule('db/TaskRepository.js', { TaskRepository: {} });
-const { parseShift } = await import('../db/TaskShiftRepository.js');
+const { parseShift } = await import('../../db/TaskShiftRepository.js');
 
 test('корректные параметры разбираются в числа', () => {
   assert.deepEqual(parseShift({ roadmapId: '5', fromDate: '2026-11-01', days: '-3' }),

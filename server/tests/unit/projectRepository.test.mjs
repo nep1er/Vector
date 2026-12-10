@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
-import { mockServerModule } from './helpers/http.mjs';
+import { mockServerModule } from '../helpers/http.mjs';
 
 const query = mock.fn();
 const release = mock.fn();
 mockServerModule('config/db.js', { pool: { connect: async () => ({ query, release }) } });
-const { ProjectRepository } = await import('../db/ProjectRepository.js');
+const { ProjectRepository } = await import('../../db/ProjectRepository.js');
 
 test('новый проект и роли сохраняются в одной транзакции', async () => {
   const project = { id: 13, title: 'Vector', description: 'План' };

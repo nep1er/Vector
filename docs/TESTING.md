@@ -4,6 +4,28 @@
 
 Команды выполняются из корня репозитория. В CI используется Node.js 24. Для Selenium на Node.js 24 требуется версия 24.22.1 или новее в этой ветке.
 
+| Набор | Где лежит | Команда | Окружение |
+|---|---|---|---|
+| Веб, модульные | `client/src/**/*.test.ts` | `npm run test:unit --prefix client` | Node.js |
+| Веб, компоненты | `client/src/**/*.test.tsx` | `npm run test:components --prefix client` | Node.js, jsdom |
+| Веб, контракт API | `client/tests/contract/` | `npm run test:contract --prefix client` | Node.js, подмена fetch |
+| Сервер, модульные | `server/tests/unit/` | `npm run test:unit --prefix server` | Node.js |
+| Сервер, интеграционные | `server/tests/integration/` | `npm run test:integration --prefix server` | Express на loopback, PGlite в памяти для SQL-сценариев |
+| Сервер, дымовые | `server/tests/smoke/` | `npm run test:smoke --prefix server` | Node.js |
+| Веб, сквозные и PostgreSQL | `client/e2e/` | `npm run test:e2e --prefix client` | Собранный веб-клиент, Chrome, тестовая PostgreSQL |
+| Desktop, модульные | `desktop/tests/unit/` и `desktop/src-tauri/src/` | `npm test --prefix desktop` и `npm run test:rust --prefix desktop` | Node.js и Rust соответственно |
+| Desktop, сквозные | `desktop/tests/e2e/` | `npm run test:e2e --prefix desktop` | Тестовая сборка Tauri, WebDriver и системный WebView |
+
+Тестовые данные и подготовка стенда находятся в `server/tests/fixtures/`, `server/tests/helpers/` и `client/src/test/`. Для одного сквозного сценария используйте фильтр по ID. Например, из папки `client/` выполните `node --test --experimental-test-module-mocks --test-name-pattern=WEB-05 e2e/web.e2e.mjs`. Для одного компонентного теста из корня используйте `npm test --prefix client -- src/components/ProjectGraph.test.tsx`.
+
+| ID в отчёте | Где найти проверку |
+|---|---|
+| WEB-01…06, DB-01…02 | [Сквозные сценарии](../client/e2e/web.e2e.mjs) |
+| AUTH-01…02 | [HTTP авторизации](../server/tests/integration/authRoutes.test.mjs) |
+| REP-01…02 | [Репозиторий проекта](../server/tests/unit/projectRepository.test.mjs), [репозиторий задач](../server/tests/unit/taskRepository.test.mjs) |
+| SV-08, SV-13…15 | [Серверные рабочие процессы](../server/tests/integration/workspaceFlows.test.mjs) |
+| SV-10…12 | [HTTP расширений](../server/tests/integration/extensionRoutes.test.mjs) |
+
 | Команда | Проверки |
 |---|---|
 | `npm ci --prefix client` и `npm ci --prefix server` | Установка зависимостей по lock-файлам |
@@ -58,4 +80,4 @@ npm run test:e2e --prefix client
 - **Сервер.** c8 с `all: true` учитывает точку входа, сборку приложения, конфигурацию, маршруты, репозитории, промежуточные обработчики и утилиты. Пороги составляют 98% для строк и инструкций, 90% для функций и 80% для ветвей.
 - **Проверка порогов.** Команды `npm run test:coverage:target --prefix client` и `npm run test:coverage:target --prefix server` вызывают соответствующие проверки CI. Значение ниже установленного порога приводит к ненулевому коду возврата.
 - **Сквозные проверки.** Сценарии Chrome и проверки внешней PostgreSQL запускаются отдельной командой. Проценты покрытия формируются Vitest и c8.
-- **Прежний роутер тегов.** В тесте `server/tests/legacyTags.test.mjs` роутер проверяется на отдельном экземпляре Express. Основное приложение обслуживает теги Канбана по `/api/kanban-tags`.
+- **Прежний роутер тегов.** В тесте `server/tests/integration/legacyTags.test.mjs` роутер проверяется на отдельном экземпляре Express. Основное приложение обслуживает теги Канбана по `/api/kanban-tags`.

@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import { after, mock, test } from 'node:test';
-import { mockServerModule } from './helpers/http.mjs';
-import { createMemoryPostgres } from './helpers/memoryPostgres.mjs';
+import { mockServerModule } from '../helpers/http.mjs';
+import { createMemoryPostgres } from '../helpers/memoryPostgres.mjs';
 
-const db = await createMemoryPostgres(new URL('../db/migrations/011_extension_data.sql', import.meta.url));
+const db = await createMemoryPostgres(new URL('../../db/migrations/011_extension_data.sql', import.meta.url));
 after(() => db.close());
 mockServerModule('config/db.js', { pool: db.pool });
 const saveVersionFiles = mock.fn(async () => {});
 const removeVersionFiles = mock.fn(async () => {});
 mockServerModule('utils/extensionStore.js', { saveVersionFiles, removeVersionFiles });
-const { ExtensionRepository: extensions } = await import('../db/ExtensionRepository.js');
-const { PlatformRepository: platform } = await import('../db/PlatformRepository.js');
-const { UserRepository: users } = await import('../db/UserRepository.js');
-const { ProjectRepository: projects } = await import('../db/ProjectRepository.js');
+const { ExtensionRepository: extensions } = await import('../../db/ExtensionRepository.js');
+const { PlatformRepository: platform } = await import('../../db/PlatformRepository.js');
+const { UserRepository: users } = await import('../../db/UserRepository.js');
+const { ProjectRepository: projects } = await import('../../db/ProjectRepository.js');
 
 const user = (name) => users.createUser(name, name + '@example.test', 'fixture-hash');
 const fixture = (slug, version, permissions = []) => ({

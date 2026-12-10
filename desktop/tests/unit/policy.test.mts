@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cacheable, restorableRoute, unavailable } from '../src/policy.mts';
+import { cacheable, restorableRoute, unavailable } from '../../src/policy.mts';
 
 test('only selected read requests participate in offline storage', () => {
   for (const path of ['/api/projects/7', '/api/notifications?folder=main', '/api/kanban/todo/2/board']) {

@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const endpoint = 'http://127.0.0.1:45318';
-const desktop = fileURLToPath(new URL('../', import.meta.url));
+const desktop = fileURLToPath(new URL('../../', import.meta.url));
 const suffix = process.platform === 'win32' ? '.exe' : '';
 const binary = resolve(process.env.VECTOR_E2E_BINARY || resolve(desktop, `src-tauri/target/release/vector${suffix}`));
 const elementKey = 'element-6066-11e4-a52e-4f735466cecf';

@@ -3,9 +3,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { mockServerModule } from './helpers/http.mjs';
-import { listen } from './helpers/listen.mjs';
-import { createMemoryPostgres } from './helpers/memoryPostgres.mjs';
+import { mockServerModule } from '../helpers/http.mjs';
+import { listen } from '../helpers/listen.mjs';
+import { createMemoryPostgres } from '../helpers/memoryPostgres.mjs';
 
 const storage = await mkdtemp(path.join(tmpdir(), 'vector-extension-http-'));
 process.env.STORAGE_DIR = storage;
@@ -13,21 +13,21 @@ process.env.JWT_SECRET = 'vector-extension-http-fixture';
 process.env.PLATFORM_ADMIN_EMAILS = 'staff-admin@example.test';
 process.env.EXTENSIONS_AUTO_APPROVE = 'false';
 process.env.CLIENT_ORIGIN = 'https://vector.example.test';
-const db = await createMemoryPostgres(new URL('../db/migrations/011_extension_data.sql', import.meta.url));
+const db = await createMemoryPostgres(new URL('../../db/migrations/011_extension_data.sql', import.meta.url));
 mockServerModule('config/db.js', { pool: db.pool });
-const { default: app } = await import('../app.js');
+const { default: app } = await import('../../app.js');
 const http = await listen(app);
 after(async () => {
   await http.close();
   await db.close();
   await rm(storage, { recursive: true, force: true });
 });
-const { generateToken } = await import('../middleware/authMiddleware.js');
-const { UserRepository } = await import('../db/UserRepository.js');
-const { ExtensionRepository } = await import('../db/ExtensionRepository.js');
-const { ProjectRepository } = await import('../db/ProjectRepository.js');
-const { readVersionText } = await import('../utils/extensionStore.js');
-const archive = await readFile(new URL('../../extensions/examples/task-timeline.zip', import.meta.url));
+const { generateToken } = await import('../../middleware/authMiddleware.js');
+const { UserRepository } = await import('../../db/UserRepository.js');
+const { ExtensionRepository } = await import('../../db/ExtensionRepository.js');
+const { ProjectRepository } = await import('../../db/ProjectRepository.js');
+const { readVersionText } = await import('../../utils/extensionStore.js');
+const archive = await readFile(new URL('../../../extensions/examples/task-timeline.zip', import.meta.url));
 
 async function actor(name) {
   const record = await UserRepository.createUser(name, name + '@example.test', 'fixture-hash');

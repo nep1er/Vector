@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
-import { authMiddleware, generateToken } from '../middleware/authMiddleware.js';
-import { run } from './helpers/http.mjs';
+import { authMiddleware, generateToken } from '../../middleware/authMiddleware.js';
+import { run } from '../helpers/http.mjs';
 
 const quiet = async (fn) => {
   const orig = console.error;

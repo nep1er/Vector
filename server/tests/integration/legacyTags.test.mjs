@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import express from 'express';
-import { mockServerModule } from './helpers/http.mjs';
-import { listen } from './helpers/listen.mjs';
-import { createMemoryPostgres } from './helpers/memoryPostgres.mjs';
+import { mockServerModule } from '../helpers/http.mjs';
+import { listen } from '../helpers/listen.mjs';
+import { createMemoryPostgres } from '../helpers/memoryPostgres.mjs';
 
 // Контракт модуля до перехода на /api/kanban-tags. Подключается только к приложению стенда.
-const db = await createMemoryPostgres(new URL('./fixtures/workspace.sql', import.meta.url));
+const db = await createMemoryPostgres(new URL('../fixtures/workspace.sql', import.meta.url));
 after(() => db.close());
 await db.pool.query(`
   CREATE TABLE project_tag (
@@ -23,13 +23,13 @@ await db.pool.query(`
   );`);
 process.env.JWT_SECRET = 'vector-legacy-tag-fixture';
 mockServerModule('config/db.js', { pool: db.pool });
-const { default: routes } = await import('../routes/tagRoutes.js');
-const { generateToken } = await import('../middleware/authMiddleware.js');
-const { ProjectRepository } = await import('../db/ProjectRepository.js');
-const { TodoRepository } = await import('../db/TodoRepository.js');
-const { UserRepository } = await import('../db/UserRepository.js');
-const { KanbanRepository } = await import('../db/KanbanRepository.js');
-const { TagRepository } = await import('../db/TagRepository.js');
+const { default: routes } = await import('../../routes/tagRoutes.js');
+const { generateToken } = await import('../../middleware/authMiddleware.js');
+const { ProjectRepository } = await import('../../db/ProjectRepository.js');
+const { TodoRepository } = await import('../../db/TodoRepository.js');
+const { UserRepository } = await import('../../db/UserRepository.js');
+const { KanbanRepository } = await import('../../db/KanbanRepository.js');
+const { TagRepository } = await import('../../db/TagRepository.js');
 const app = express();
 app.use(express.json());
 app.use('/tags', routes);

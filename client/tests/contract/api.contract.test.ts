@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { api, tokenStorage } from './api';
+import { api, tokenStorage } from '../../src/api';
 
 const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
