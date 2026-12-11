@@ -12,7 +12,7 @@ use serde_json::Value;
 use tauri::webview::NewWindowResponse;
 use tauri::{
     ipc::{InvokeBody, Request},
-    AppHandle, Manager, Url, WebviewWindowBuilder,
+    AppHandle, Manager, Runtime, Url, WebviewWindowBuilder,
 };
 use tauri_plugin_dialog::DialogExt;
 #[cfg(target_os = "android")]
@@ -24,8 +24,8 @@ use tempfile::NamedTempFile;
 
 use store::{Restored, Snapshot, Started, Store};
 
-async fn with_store<T: Send + 'static>(
-    app: AppHandle,
+async fn with_store<R: Runtime, T: Send + 'static>(
+    app: AppHandle<R>,
     operation: impl FnOnce(&mut Store) -> Result<T, store::Error> + Send + 'static,
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -38,23 +38,27 @@ async fn with_store<T: Send + 'static>(
 }
 
 #[tauri::command]
-async fn restore_session(app: AppHandle) -> Result<Option<Restored>, String> {
+async fn restore_session<R: Runtime>(app: AppHandle<R>) -> Result<Option<Restored>, String> {
     with_store(app, Store::restore).await
 }
 
 #[tauri::command]
-async fn store_session(app: AppHandle, token: String, user: Value) -> Result<Started, String> {
+async fn store_session<R: Runtime>(
+    app: AppHandle<R>,
+    token: String,
+    user: Value,
+) -> Result<Started, String> {
     with_store(app, move |store| store.start(token, user)).await
 }
 
 #[tauri::command]
-async fn clear_session(app: AppHandle) -> Result<(), String> {
+async fn clear_session<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     with_store(app, Store::clear).await
 }
 
 #[tauri::command]
-async fn read_snapshot(
-    app: AppHandle,
+async fn read_snapshot<R: Runtime>(
+    app: AppHandle<R>,
     id: String,
     path: String,
 ) -> Result<Option<Snapshot>, String> {
@@ -62,8 +66,8 @@ async fn read_snapshot(
 }
 
 #[tauri::command]
-async fn write_snapshot(
-    app: AppHandle,
+async fn write_snapshot<R: Runtime>(
+    app: AppHandle<R>,
     id: String,
     path: String,
     data: Value,
@@ -72,23 +76,32 @@ async fn write_snapshot(
 }
 
 #[tauri::command]
-async fn purge_snapshots(app: AppHandle, id: String) -> Result<(), String> {
+async fn purge_snapshots<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
     with_store(app, move |store| store.purge_snapshots(&id)).await
 }
 
 #[tauri::command]
-async fn read_preferences(app: AppHandle) -> Result<BTreeMap<String, String>, String> {
+async fn read_preferences<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<BTreeMap<String, String>, String> {
     with_store(app, Store::preferences).await
 }
 
 #[tauri::command]
-async fn write_preference(app: AppHandle, name: String, value: String) -> Result<(), String> {
+async fn write_preference<R: Runtime>(
+    app: AppHandle<R>,
+    name: String,
+    value: String,
+) -> Result<(), String> {
     with_store(app, move |store| store.set_preference(&name, &value)).await
 }
 
 #[tauri::command]
-async fn save_download(app: AppHandle, request: Request<'_>) -> Result<(), String> {
-    let (name, bytes) = download_payload(request)?;
+async fn save_download<R: Runtime>(app: AppHandle<R>, request: Request<'_>) -> Result<(), String> {
+    #[cfg(desktop)]
+    let (name, bytes) = download_payload(request.body(), request.headers())?;
+    #[cfg(target_os = "android")]
+    let (name, bytes) = download_payload(request.body())?;
     tauri::async_runtime::spawn_blocking(move || {
         let dialog = app.dialog().file().set_file_name(name);
         #[cfg(desktop)]
@@ -99,7 +112,11 @@ async fn save_download(app: AppHandle, request: Request<'_>) -> Result<(), Strin
         let Some(destination) = dialog.blocking_save_file() else {
             return Ok(());
         };
-        write_download(&app, destination, &bytes)
+        #[cfg(desktop)]
+        let result = write_download(destination, &bytes);
+        #[cfg(target_os = "android")]
+        let result = write_download(&app, destination, &bytes);
+        result
     })
     .await
     .map_err(|_| "Не удалось сохранить файл".to_owned())?
@@ -109,15 +126,17 @@ async fn save_download(app: AppHandle, request: Request<'_>) -> Result<(), Strin
 const MAX_FILE_SIZE: usize = 25 * 1024 * 1024;
 
 #[cfg(desktop)]
-fn download_payload(request: Request<'_>) -> Result<(String, Vec<u8>), String> {
-    let InvokeBody::Raw(bytes) = request.body() else {
+fn download_payload(
+    body: &InvokeBody,
+    headers: &tauri::http::HeaderMap,
+) -> Result<(String, Vec<u8>), String> {
+    let InvokeBody::Raw(bytes) = body else {
         return Err("Недопустимый формат файла".into());
     };
     if bytes.len() > MAX_FILE_SIZE {
         return Err("Файл превышает 25 МБ".into());
     }
-    let name = request
-        .headers()
+    let name = headers
         .get("x-vector-file-name")
         .and_then(|value| value.to_str().ok())
         .and_then(|value| percent_decode_str(value).decode_utf8().ok())
@@ -127,9 +146,9 @@ fn download_payload(request: Request<'_>) -> Result<(String, Vec<u8>), String> {
 }
 
 #[cfg(target_os = "android")]
-fn download_payload(request: Request<'_>) -> Result<(String, Vec<u8>), String> {
+fn download_payload(body: &InvokeBody) -> Result<(String, Vec<u8>), String> {
     // Android Tauri IPC transports JSON even when other platforms support raw bytes.
-    let InvokeBody::Json(payload) = request.body() else {
+    let InvokeBody::Json(payload) = body else {
         return Err("Недопустимый формат файла".into());
     };
     let encoded = payload["encoded"]
@@ -152,7 +171,6 @@ fn download_payload(request: Request<'_>) -> Result<(String, Vec<u8>), String> {
 
 #[cfg(desktop)]
 fn write_download(
-    _app: &AppHandle,
     destination: tauri_plugin_dialog::FilePath,
     bytes: &[u8],
 ) -> Result<(), &'static str> {
@@ -172,8 +190,8 @@ fn write_download(
 }
 
 #[cfg(target_os = "android")]
-fn write_download(
-    app: &AppHandle,
+fn write_download<R: Runtime>(
+    app: &AppHandle<R>,
     destination: tauri_plugin_dialog::FilePath,
     bytes: &[u8],
 ) -> Result<(), &'static str> {
@@ -225,17 +243,45 @@ fn local_page(url: &Url, origin: &Url) -> bool {
         && url.query().is_none()
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    let builder = tauri::Builder::default();
+fn prepare_window<R: Runtime>(
+    app: &mut tauri::App<R>,
+    vault: vault::Vault,
+    origin: &'static str,
+    local: Url,
+) -> tauri::Result<()> {
+    let path = app.path().app_local_data_dir()?.join("offline.sqlite");
+    app.manage(Mutex::new(Store::new(path, vault, origin)));
+    let window = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+        .on_navigation(move |url| local_page(url, &local));
     #[cfg(desktop)]
-    let builder = builder
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
+    let window = {
+        let app_handle = app.handle().clone();
+        window.on_new_window(move |url, _| {
+            if external_url(&url) {
+                let _ = app_handle.opener().open_url(url.as_str(), None::<&str>);
             }
+            NewWindowResponse::Deny
+        })
+    };
+    let window = window.build()?;
+    window.show()?;
+    Ok(())
+}
+
+#[cfg(desktop)]
+fn focus_existing_window<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+#[cfg(desktop)]
+fn desktop_plugins<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+    builder
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            focus_existing_window(app)
         }))
         .plugin(
             tauri_plugin_window_state::Builder::default()
@@ -245,11 +291,10 @@ pub fn run() {
                         | tauri_plugin_window_state::StateFlags::MAXIMIZED,
                 )
                 .build(),
-        );
-    #[cfg(target_os = "android")]
-    let builder = builder
-        .plugin(vault::init())
-        .plugin(tauri_plugin_fs::init());
+        )
+}
+
+fn configure_app<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(
@@ -258,14 +303,11 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
-            let path = app.path().app_local_data_dir()?.join("offline.sqlite");
             let origin = option_env!("VECTOR_DESKTOP_API_ORIGIN").unwrap_or("");
             #[cfg(desktop)]
             let vault = vault::Vault::new(app.config().identifier.clone());
             #[cfg(target_os = "android")]
             let vault = app.state::<vault::Vault>().inner().clone();
-            app.manage(Mutex::new(Store::new(path, vault, origin)));
-
             let local = if tauri::is_dev() {
                 app.config().build.dev_url.clone().expect("local Vite URL")
             } else if cfg!(any(windows, target_os = "android")) {
@@ -273,21 +315,7 @@ pub fn run() {
             } else {
                 Url::parse("tauri://localhost/")?
             };
-            let window = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
-                .on_navigation(move |url| local_page(url, &local));
-            #[cfg(desktop)]
-            let window = {
-                let app_handle = app.handle().clone();
-                window.on_new_window(move |url, _| {
-                    if external_url(&url) {
-                        let _ = app_handle.opener().open_url(url.as_str(), None::<&str>);
-                    }
-                    NewWindowResponse::Deny
-                })
-            };
-            let window = window.build()?;
-            window.show()?;
-            Ok(())
+            prepare_window(app, vault, origin, local).map_err(Into::into)
         })
         .invoke_handler(tauri::generate_handler![
             restore_session,
@@ -300,54 +328,22 @@ pub fn run() {
             write_preference,
             save_download
         ])
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = desktop_plugins(builder);
+    #[cfg(target_os = "android")]
+    let builder = builder
+        .plugin(vault::init())
+        .plugin(tauri_plugin_fs::init());
+    configure_app(builder)
         .run(tauri::generate_context!())
         .expect("failed to start Vector");
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn external_links_accept_only_web_urls_without_credentials() {
-        for url in ["https://example.org/a", "http://example.org/"] {
-            assert!(external_url(&Url::parse(url).unwrap()));
-        }
-        for url in [
-            "file:///tmp/file",
-            "mailto:a@example.org",
-            "https://user@example.org",
-            "about:blank",
-        ] {
-            assert!(!external_url(&Url::parse(url).unwrap()));
-        }
-    }
-
-    #[test]
-    fn navigation_stays_on_the_embedded_entry_point() {
-        let local = Url::parse("http://tauri.localhost/").unwrap();
-        assert!(local_page(
-            &Url::parse("http://tauri.localhost/#/profile").unwrap(),
-            &local
-        ));
-        assert!(!local_page(
-            &Url::parse("http://tauri.localhost:4000/").unwrap(),
-            &local
-        ));
-        assert!(!local_page(
-            &Url::parse("http://tauri.localhost/elsewhere").unwrap(),
-            &local
-        ));
-        assert!(!local_page(
-            &Url::parse("https://example.org/").unwrap(),
-            &local
-        ));
-    }
-
-    #[test]
-    fn suggested_download_name_cannot_include_a_path() {
-        assert_eq!(safe_file_name("План 6.xlsx"), "План 6.xlsx");
-        assert_eq!(safe_file_name("../план\\2026.pdf"), "_план_2026.pdf");
-        assert_eq!(safe_file_name("... "), "file");
-    }
-}
+#[path = "../tests/unit/lib.rs"]
+mod tests;

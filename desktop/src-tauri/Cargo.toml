@@ -42,3 +42,6 @@ keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust"]
 
 [target.'cfg(target_os = "android")'.dependencies]
 tauri-plugin-fs = "2"
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }

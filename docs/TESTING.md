@@ -1,4 +1,4 @@
-# Тестирование веб-клиента и сервера
+# Тестирование Vector
 
 ## Запуск
 
@@ -13,7 +13,9 @@
 | Сервер, интеграционные | `server/tests/integration/` | `npm run test:integration --prefix server` | Express на loopback, PGlite в памяти для SQL-сценариев |
 | Сервер, дымовые | `server/tests/smoke/` | `npm run test:smoke --prefix server` | Node.js |
 | Веб, сквозные и PostgreSQL | `client/e2e/` | `npm run test:e2e --prefix client` | Собранный веб-клиент, Chrome, тестовая PostgreSQL |
-| Desktop, модульные | `desktop/tests/unit/` и `desktop/src-tauri/src/` | `npm test --prefix desktop` и `npm run test:rust --prefix desktop` | Node.js и Rust соответственно |
+| Desktop и Android, оболочка TypeScript | `desktop/tests/unit/` | `npm run test:coverage --prefix desktop` и `npm run test:coverage:android --prefix desktop` | Vitest, jsdom, отдельные профили Desktop и Android |
+| Desktop, нативная библиотека | `desktop/src-tauri/tests/unit/` | `npm run test:coverage:rust --prefix desktop` | Cargo, LLVM и тестовая среда Tauri |
+| Android, нативный Kotlin | `desktop/src-tauri/gen/android/app/src/androidTest/` | `verifyX86_64DebugVectorKotlinCoverage` в Gradle | AndroidJUnitRunner, JaCoCo, эмулятор x86_64 |
 | Desktop, сквозные | `desktop/tests/e2e/` | `npm run test:e2e --prefix desktop` | Тестовая сборка Tauri, WebDriver и системный WebView |
 
 Тестовые данные и подготовка стенда находятся в `server/tests/fixtures/`, `server/tests/helpers/` и `client/src/test/`. Для одного сквозного сценария используйте фильтр по ID. Например, из папки `client/` выполните `node --test --experimental-test-module-mocks --test-name-pattern=WEB-05 e2e/web.e2e.mjs`. Для одного компонентного теста из корня используйте `npm test --prefix client -- src/components/ProjectGraph.test.tsx`.
@@ -47,6 +49,38 @@ npm run test:e2e --prefix client
 ```
 
 Для Chrome используется Selenium Manager. Если драйвер уже скачан, его путь можно явно задать в `VECTOR_CHROMEDRIVER`. Снимки при сбоях браузерных сценариев сохраняются в `client/coverage/selenium/`. Отчёты и снимки публикуются артефактом `vector-web-test-results` при прогоне GitHub Actions.
+
+## Покрытие Desktop и Android
+
+Порог каждого прогона составляет 90 % строк. V8 считает исполняемые строки платформенной оболочки из `desktop/src/`. Общие экраны React проверяются веб-набором. LLVM измеряет Rust-библиотеку Tauri при сборке под ОС запуска. JaCoCo проверяет исходники приложения Kotlin из `app/src/main/java/io/github/nep1er/vector/`. Сгенерированные обёртки Tauri находятся в отдельной папке и исключены из проверки порога Kotlin.
+
+| Набор | Покрытие строк | Проверок | Отчёт |
+|---|---:|---:|---|
+| Desktop TypeScript | 97,92 % (330 из 337) | 24 | `desktop/coverage/desktop/index.html` |
+| Desktop Rust, Windows x64 | 90,09 % (509 из 565) | 20 | `desktop/coverage/rust/summary.txt` и `lcov.info` |
+| Android TypeScript | 98,81 % (333 из 337) | 24 | `desktop/coverage/android/index.html` |
+| Android Kotlin, эмулятор Android 16 | 96,88 % (62 из 64) | 3 | `desktop/src-tauri/gen/android/app/build/reports/coverage/vector-kotlin.txt` |
+
+TypeScript-проверки покрывают восстановление сеанса, офлайн-просмотр, проверку прав после восстановления связи, настройки и передачу скачанного файла через IPC. Rust-тесты проверяют в том числе миграции SQLite, шифрование, истечение сеанса и команды Tauri. Android-тесты используют системный Keystore и проверяют отступы для клавиатуры и системных панелей.
+
+Для TypeScript установите зависимости через `npm ci --prefix client` и `npm ci --prefix desktop`. Для отчёта Rust установите в используемый toolchain компонент `rustup component add llvm-tools-preview`. В Windows-задаче CI проверяются оба прогона TypeScript и отчёт Rust.
+
+Для Android запустите выделенный эмулятор x86_64 и настройте окружение по [инструкции Android](ANDROID.md). Пример для PowerShell из корня репозитория:
+
+```powershell
+$env:VITE_API_URL = 'http://10.0.2.2:5000'
+npm run android:build:debug --prefix desktop -- --target x86_64
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$env:VECTOR_ANDROID_CLEAR_HOSTS = '10.0.2.2'
+Push-Location desktop/src-tauri/gen/android
+try {
+    .\gradlew.bat :app:verifyX86_64DebugVectorKotlinCoverage -x :app:rustBuildX86_64Debug -PvectorCompactCoverageApk=true
+} finally {
+    Pop-Location
+}
+```
+
+Первую сборку запускает Tauri, чтобы подготовить веб-ресурсы и `libvector.so`. Задача Gradle использует эту библиотеку для тестового APK без отладочных символов Rust. Метрика Android Kotlin охватывает интеграцию с системными API. Покрытие Android-специфичных ветвей Rust этим прогоном не измеряется.
 
 ## Тест-кейсы
 

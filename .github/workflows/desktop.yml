@@ -72,7 +72,7 @@ jobs:
             desktop/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt, clippy
+          components: rustfmt, clippy, llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop/src-tauri
@@ -84,10 +84,19 @@ jobs:
       - run: npm ci --prefix client
       - run: npm ci --prefix desktop
       - run: npm test --prefix desktop
+        if: runner.os != 'Windows'
+      - name: Check Desktop and Android TypeScript coverage
+        if: runner.os == 'Windows'
+        run: |
+          npm run test:coverage --prefix desktop
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run test:coverage:android --prefix desktop
       - run: npm run typecheck --prefix desktop
       - run: npm run format:check --prefix desktop
       - run: npm run lint:rust --prefix desktop
       - run: npm run test:rust --prefix desktop
+      - run: npm run test:coverage:rust --prefix desktop
+        if: runner.os == 'Windows'
       - name: Run WebView2 integration tests
         if: runner.os == 'Windows'
         shell: pwsh

@@ -3,36 +3,57 @@ use zeroize::Zeroizing;
 
 type Key = Zeroizing<Vec<u8>>;
 
+#[cfg(all(test, desktop))]
+#[path = "../tests/unit/vault_fixture.rs"]
+mod fixture;
+
 #[cfg(desktop)]
-pub(crate) struct Vault(String);
+pub(crate) struct Vault {
+    service: String,
+    #[cfg(test)]
+    test_entry: Option<keyring::Entry>,
+}
 
 #[cfg(desktop)]
 impl Vault {
     pub fn new(service: String) -> Self {
-        Self(service)
+        Self {
+            service,
+            #[cfg(test)]
+            test_entry: None,
+        }
     }
 
-    fn entry(&self) -> Result<keyring::Entry, Error> {
-        keyring::Entry::new(&self.0, "offline-session-key").map_err(|_| Error::Vault)
+    fn with_entry<T>(
+        &self,
+        use_entry: impl FnOnce(&keyring::Entry) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        #[cfg(test)]
+        if let Some(entry) = &self.test_entry {
+            return use_entry(entry);
+        }
+        let entry =
+            keyring::Entry::new(&self.service, "offline-session-key").map_err(|_| Error::Vault)?;
+        use_entry(&entry)
     }
 
     pub fn read(&self) -> Result<Option<Key>, Error> {
-        match self.entry()?.get_secret() {
+        self.with_entry(|entry| match entry.get_secret() {
             Ok(key) => Ok(Some(Zeroizing::new(key))),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(_) => Err(Error::Vault),
-        }
+        })
     }
 
     pub fn write(&self, key: &[u8]) -> Result<(), Error> {
-        self.entry()?.set_secret(key).map_err(|_| Error::Vault)
+        self.with_entry(|entry| entry.set_secret(key).map_err(|_| Error::Vault))
     }
 
     pub fn clear(&self) -> Result<(), Error> {
-        match self.entry()?.delete_credential() {
+        self.with_entry(|entry| match entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(_) => Err(Error::Vault),
-        }
+        })
     }
 }
 

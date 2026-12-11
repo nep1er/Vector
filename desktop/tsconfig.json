@@ -5,9 +5,11 @@
     "paths": {
       "react": ["../client/node_modules/@types/react/index.d.ts"],
       "react/jsx-runtime": ["../client/node_modules/@types/react/jsx-runtime.d.ts"],
-      "react-router-dom": ["../client/node_modules/react-router-dom"]
+      "react-router-dom": ["../client/node_modules/react-router-dom"],
+      "vitest": ["../client/node_modules/vitest/dist/index.d.ts"],
+      "@testing-library/react": ["../client/node_modules/@testing-library/react/types/index.d.ts"]
     }
   },
-  "include": ["src", "../client/src"],
+  "include": ["src", "tests/unit", "../client/src"],
   "exclude": ["../client/src/**/*.test.*", "../client/src/test"]
 }
