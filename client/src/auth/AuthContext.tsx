@@ -10,7 +10,7 @@ interface AuthState {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (username: string, email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   /** Обновить данные пользователя после правки профиля */
   updateUser: (patch: Partial<User>) => void;
 }
@@ -30,41 +30,54 @@ async function loadDesktopSession(token: string): Promise<User> {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(() => desktopPlatform?.restoredUser ?? null);
-  const [loading, setLoading] = useState<boolean>(() => !desktopPlatform && tokenStorage.get() !== null);
+  const [loading, setLoading] = useState(!desktopPlatform);
 
-  const logout = useCallback(() => {
+  const clearSession = useCallback(() => {
     void tokenStorage.clear();
     setUser(null);
   }, []);
 
-  // При открытии сайта: если токен сохранён — узнаём, чей он.
+  const logout = useCallback(async () => {
+    if (!desktopPlatform) await api.auth.logout();
+    clearSession();
+  }, [clearSession]);
+
+  // Cookie недоступна коду страницы. Наличие сессии проверяет сервер.
   useEffect(() => {
-    if (desktopPlatform || !tokenStorage.get()) return;
+    if (desktopPlatform) return;
+    let active = true;
+    void tokenStorage.clear();
     api.auth
       .me()
-      .then(setUser)
-      .catch(() => tokenStorage.clear()) // токен просрочен или недействителен
-      .finally(() => setLoading(false));
+      .then((profile) => { if (active) setUser(profile); })
+      .catch(() => { if (active) setUser(null); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, []);
 
   // Если любой запрос вернёт 401 — выходим из аккаунта.
   useEffect(() => {
-    setUnauthorizedHandler(logout);
+    setUnauthorizedHandler(clearSession);
     return () => setUnauthorizedHandler(null);
-  }, [logout]);
+  }, [clearSession]);
+
+  const acceptSession = useCallback(async (res: Awaited<ReturnType<typeof api.auth.login>>) => {
+    if (!desktopPlatform) {
+      setUser(res.user);
+      return;
+    }
+    if (!res.token) throw new Error('Сервер не вернул токен для приложения');
+    tokenStorage.set(res.token);
+    setUser(await loadDesktopSession(res.token));
+  }, []);
 
   const login = useCallback(async (email: string, password: string) => {
-    const res = await api.auth.login(email, password);
-    tokenStorage.set(res.token);
-    // /login не возвращает аватар, поэтому берём полный профиль
-    setUser(await (desktopPlatform ? loadDesktopSession(res.token) : api.auth.me()));
-  }, []);
+    await acceptSession(await api.auth.login(email, password));
+  }, [acceptSession]);
 
   const register = useCallback(async (username: string, email: string, password: string) => {
-    const res = await api.auth.register(username, email, password);
-    tokenStorage.set(res.token);
-    setUser(desktopPlatform ? await loadDesktopSession(res.token) : res.user);
-  }, []);
+    await acceptSession(await api.auth.register(username, email, password));
+  }, [acceptSession]);
 
   const updateUser = useCallback((patch: Partial<User>) => {
     setUser((prev) => (prev ? { ...prev, ...patch } : prev));

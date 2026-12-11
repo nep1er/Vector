@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import { authMiddleware, generateToken } from '../../middleware/authMiddleware.js';
 import { run } from '../helpers/http.mjs';
 
+process.env.JWT_SECRET = 'vector-auth-middleware-test';
 const quiet = async (fn) => {
   const orig = console.error;
   console.error = () => {};
@@ -42,7 +43,7 @@ test('токен, подписанный чужим ключом → 401', async
 });
 
 test('просроченный токен → 401', async () => {
-  const secret = process.env.JWT_SECRET || 'fallback_secret_key';
+  const secret = process.env.JWT_SECRET;
   const old = jwt.sign({ id: 1 }, secret, { expiresIn: -10 });
   const { res } = await quiet(() =>
     run(authMiddleware, { method: 'GET', headers: { authorization: `Bearer ${old}` } }));
@@ -51,6 +52,8 @@ test('просроченный токен → 401', async () => {
 
 test('верный токен: req.user заполнен, next() вызван', async () => {
   const token = generateToken(42, 'a@b.c');
+  const { iat, exp } = jwt.verify(token, process.env.JWT_SECRET);
+  assert.equal(exp - iat, 21_600);
   const req = { method: 'GET', headers: { authorization: `Bearer ${token}` } };
   const { nextCalled } = await run(authMiddleware, req);
   assert.equal(nextCalled, true);

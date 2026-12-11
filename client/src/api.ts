@@ -61,10 +61,9 @@ const BASE_URL: string = import.meta.env.VITE_API_URL ?? '';
 const TOKEN_KEY = 'vector_token';
 
 export const tokenStorage = {
-  get: (): string | null => desktopPlatform ? desktopPlatform.token : localStorage.getItem(TOKEN_KEY),
+  get: (): string | null => desktopPlatform?.token ?? null,
   set: (token: string) => {
     if (desktopPlatform) desktopPlatform.token = token;
-    else localStorage.setItem(TOKEN_KEY, token);
   },
   clear: () => {
     if (desktopPlatform) {
@@ -101,7 +100,10 @@ export function setUnauthorizedHandler(fn: (() => void) | null) {
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 function send(url: string, init?: RequestInit): Promise<Response> {
-  return desktopPlatform ? desktopPlatform.fetch(url, init) : fetch(url, init);
+  if (desktopPlatform) return desktopPlatform.fetch(url, init);
+  const headers = new Headers(init?.headers);
+  headers.set('X-Vector-Session', 'web');
+  return fetch(url, { ...init, headers, credentials: 'include' });
 }
 
 async function request<T>(
@@ -141,7 +143,9 @@ async function request<T>(
     }
 
     if (!res.ok) {
-      if (res.status === 401 && token && (!desktopPlatform || token === tokenStorage.get())) {
+      if (res.status === 401 && (desktopPlatform
+        ? token && token === tokenStorage.get()
+        : !['/api/auth/login', '/api/auth/register', '/api/auth/logout'].includes(path))) {
         unauthorizedHandler?.();
       }
       throw new ApiError(res.status, data?.message ?? `Ошибка сервера (${res.status})`);
@@ -164,7 +168,7 @@ async function download(path: string, fileName: string): Promise<void> {
     throw new ApiError(0, 'Не удалось связаться с сервером. Проверьте, что он запущен.');
   }
   if (!res.ok) {
-    if (desktopPlatform && res.status === 401 && token && token === tokenStorage.get()) {
+    if (res.status === 401 && (!desktopPlatform || (token && token === tokenStorage.get()))) {
       unauthorizedHandler?.();
     }
     let message = `Ошибка сервера (${res.status})`;
@@ -195,6 +199,7 @@ async function download(path: string, fileName: string): Promise<void> {
 // AUTH  /api/auth
 // ---------------------------------------------------------------------------
 const auth = {
+  logout: () => request<{ message: string }>('POST', '/api/auth/logout'),
   register: (username: string, email: string, password: string) =>
     request<AuthResponse>('POST', '/api/auth/register', { username, email, password }),
 
@@ -549,7 +554,7 @@ const shifts = {
   preview: (projectId: number, body: { roadmapId: number; fromDate: string; days: number }) =>
     request<ShiftPlan>('POST', `/api/task-shifts/projects/${projectId}/preview`, body),
   apply: (projectId: number, body: { roadmapId: number; fromDate: string; days: number; comment?: string }) =>
-    request<ShiftRecord>('POST', `/api/task-shifts/projects/${projectId}/apply`, body),
+    request<ShiftRecord & { containers_extended: number }>('POST', `/api/task-shifts/projects/${projectId}/apply`, body),
   history: (projectId: number) => request<ShiftRecord[]>('GET', `/api/task-shifts/projects/${projectId}`),
   details: (shiftId: number) => request<{ shift: ShiftRecord; items: ShiftItem[] }>('GET', `/api/task-shifts/${shiftId}`),
   undo: (shiftId: number) =>
@@ -582,7 +587,7 @@ async function uploadPackage(file: File, dryRun: boolean): Promise<PackageReport
   } catch {
     throw new ApiError(0, 'Не удалось связаться с сервером. Проверьте, что он запущен.');
   }
-  if (desktopPlatform && res.status === 401 && token && token === tokenStorage.get()) {
+  if (res.status === 401 && (!desktopPlatform || (token && token === tokenStorage.get()))) {
     unauthorizedHandler?.();
   }
   const data = await res.json().catch(() => null);

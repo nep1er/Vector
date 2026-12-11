@@ -36,17 +36,74 @@ beforeEach(() => {
   }
 });
 
-async function request(path, { method = 'GET', body, token, contentType = 'application/json' } = {}) {
+async function request(path, { method = 'GET', body, token, contentType = 'application/json', headers = {} } = {}) {
   const response = await fetch(http.url + '/api/auth' + path, {
     method,
     headers: {
       ...(body !== undefined && { 'Content-Type': contentType }),
       ...(token && { Authorization: `Bearer ${token}` }),
+      ...headers,
     },
     body: contentType === 'application/json' ? JSON.stringify(body) : body,
   });
-  return { status: response.status, data: await response.json() };
+  const cookie = response.headers.get('set-cookie');
+  return { status: response.status, data: await response.json(), ...(cookie && { cookie }) };
 }
+
+test('веб-вход выдаёт HttpOnly cookie и завершает сессию через logout', async () => {
+  users.findByEmail.mock.mockImplementation(() => record);
+  users.findById.mock.mockImplementation(() => profile);
+  const web = { 'X-Vector-Session': 'web' };
+  assert.equal((await request('/me')).status, 401);
+  const login = await request('/login', {
+    method: 'POST', body: { email: profile.email, password }, headers: web,
+  });
+  assert.equal(login.status, 200);
+  assert.equal(login.data.token, undefined);
+  assert.match(login.cookie, /^vector_session=.+;.*HttpOnly; SameSite=Lax/);
+  assert.match(login.cookie, /; Max-Age=21600;/);
+  const cookie = login.cookie.split(';')[0];
+  assert.deepEqual((await request('/me', { headers: { Cookie: cookie } })).data, profile);
+  const blocked = await request('/profile/username', {
+    method: 'PATCH', body: { username: 'Новый' }, headers: { Cookie: cookie },
+  });
+  assert.equal(blocked.status, 403);
+  assert.equal(users.updateUsername.mock.callCount(), 0);
+  users.updateUsername.mock.mockImplementation(() => ({ ...profile, username: 'Новый' }));
+  const updated = await request('/profile/username', {
+    method: 'PATCH', body: { username: 'Новый' }, headers: { ...web, Cookie: cookie },
+  });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.data.username, 'Новый');
+  assert.equal((await request('/logout', { method: 'POST', headers: { Cookie: cookie } })).status, 403);
+  const logout = await request('/logout', { method: 'POST', headers: { ...web, Cookie: cookie } });
+  assert.equal(logout.status, 200);
+  assert.match(logout.cookie, /^vector_session=;/);
+  assert.equal((await request('/me', { headers: { Cookie: 'vector_session=' } })).status, 401);
+});
+
+test('регистрация веб-пользователя выдаёт cookie, а удаление аккаунта очищает её', async (t) => {
+  const previous = process.env.NODE_ENV;
+  t.after(() => {
+    if (previous === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous;
+  });
+  process.env.NODE_ENV = 'production';
+  users.createUser.mock.mockImplementation(() => profile);
+  users.findById.mock.mockImplementation(() => profile);
+  const web = { 'X-Vector-Session': 'web' };
+  const registered = await request('/register', {
+    method: 'POST', headers: web, body: { username: profile.username, email: profile.email, password },
+  });
+  assert.equal(registered.status, 201);
+  assert.equal(registered.data.token, undefined);
+  assert.match(registered.cookie, /; Secure;/);
+  const deleted = await request('/account', {
+    method: 'DELETE', headers: { ...web, Cookie: registered.cookie.split(';')[0] },
+  });
+  assert.equal(deleted.status, 200);
+  assert.match(deleted.cookie, /^vector_session=;/);
+});
 
 for (const [label, invalid, message] of [
   ['нет имени', { username: '  ' }, /обязательные поля/],

@@ -34,7 +34,7 @@ it('показывает карточку и открывает её мышью 
 });
 
 it('создаёт колонку и карточку только с непустыми названиями', async () => {
-  const createColumn = vi.spyOn(api.kanban, 'createColumn').mockResolvedValue(columns[0]);
+  const createColumn = vi.spyOn(api.kanban, 'createColumn').mockResolvedValue({ id: columns[0].column_id });
   const createCard = vi.spyOn(api.kanban, 'createCard').mockResolvedValue(card);
   const { onReload } = open();
   click('Добавить колонку');

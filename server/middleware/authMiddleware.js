@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { isWebSession, jwtSecret, readWebSession, SESSION_LIFETIME_SECONDS } from './webSession.js';
 
 /**
  * Middleware для проверки JWT-токена авторизации.
@@ -11,18 +12,23 @@ export const authMiddleware = (req, res, next) => {
   }
 
   const authHeader = req.headers.authorization;
-  if (!authHeader) {
+  const cookie = authHeader ? undefined : readWebSession(req);
+  if (!authHeader && !cookie) {
     return res.status(401).json({ message: 'Ошибка авторизации: Заголовок Authorization отсутствует' });
   }
 
-  const token = authHeader.split(' ')[1]; // "Bearer <TOKEN>"
+  if (cookie && !['GET', 'HEAD'].includes(req.method) && !isWebSession(req)) {
+    return res.status(403).json({ message: 'Запрос не подтверждён веб-клиентом' });
+  }
+  const token = cookie ?? /^Bearer\s+(\S+)$/i.exec(authHeader)?.[1];
   if (!token) {
     return res.status(401).json({ message: 'Ошибка авторизации: Токен не предоставлен' });
   }
 
   try {
-    // Расшифровываем токен с помощью секретного ключа из .env
-    req.user = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret_key');
+    const user = jwt.verify(token, jwtSecret(), { algorithms: ['HS256'] });
+    if (!Number.isInteger(user?.id) || typeof user.email !== 'string') throw new Error('Invalid session claims');
+    req.user = user;
     next();
   } catch (error) {
     console.error('JWT Verification Error:', error.message);
@@ -38,7 +44,7 @@ export const authMiddleware = (req, res, next) => {
 export const generateToken = (id, email) => {
   return jwt.sign(
     { id, email },
-    process.env.JWT_SECRET || 'fallback_secret_key',
-    { expiresIn: '24h' }
+    jwtSecret(),
+    { expiresIn: SESSION_LIFETIME_SECONDS }
   );
 };

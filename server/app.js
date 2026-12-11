@@ -31,7 +31,11 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 
-app.use(cors());
+app.use(cors((req, done) => {
+  const origin = req.headers.origin;
+  const allowed = Boolean(origin && process.env.WEB_ORIGIN && origin === process.env.WEB_ORIGIN);
+  done(null, allowed ? { origin, credentials: true } : { origin: '*' });
+}));
 app.use(express.json());
 
 // Раздаем папку public

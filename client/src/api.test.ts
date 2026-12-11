@@ -17,12 +17,14 @@ afterEach(() => {
 });
 
 describe('tokenStorage', () => {
-  it('сохраняет, читает и очищает токен', () => {
+  it('очищает прежний токен и не сохраняет веб-токен', () => {
     expect(tokenStorage.get()).toBeNull();
+    localStorage.setItem('vector_token', 'old');
     tokenStorage.set('abc');
-    expect(tokenStorage.get()).toBe('abc');
-    tokenStorage.clear();
     expect(tokenStorage.get()).toBeNull();
+    expect(localStorage.getItem('vector_token')).toBe('old');
+    tokenStorage.clear();
+    expect(localStorage.getItem('vector_token')).toBeNull();
   });
 });
 
@@ -38,21 +40,23 @@ describe('assetUrl', () => {
 
 describe('api.auth', () => {
   it('login отправляет JSON на /api/auth/login', async () => {
-    fetchMock.mockResolvedValue(reply(200, { token: 't', user: { id: 1 } }));
+    fetchMock.mockResolvedValue(reply(200, { user: { id: 1 } }));
     const res = await api.auth.login('a@b.c', 'pw');
-    expect(res.token).toBe('t');
+    expect(res.user.id).toBe(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toContain('/api/auth/login');
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body)).toEqual({ email: 'a@b.c', password: 'pw' });
-    expect(init.headers['Content-Type']).toBe('application/json');
+    expect(init.headers.get('Content-Type')).toBe('application/json');
   });
 
-  it('если токен есть, он уходит в заголовке Authorization', async () => {
-    tokenStorage.set('secret');
+  it('вход запрашивает cookie-сессию', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     await api.auth.login('a@b.c', 'pw');
-    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer secret');
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.credentials).toBe('include');
+    expect(init.headers.get('X-Vector-Session')).toBe('web');
+    expect(init.headers.has('Authorization')).toBe(false);
   });
 });
 
@@ -77,12 +81,11 @@ describe('ошибки', () => {
     expect(err.status).toBe(0);
   });
 
-  it('401 при наличии токена вызывает обработчик выхода', async () => {
+  it('401 при проверке сессии вызывает обработчик выхода', async () => {
     const onUnauthorized = vi.fn();
     setUnauthorizedHandler(onUnauthorized);
-    tokenStorage.set('old');
     fetchMock.mockResolvedValue(reply(401, { message: 'Недействительный токен' }));
-    await api.auth.login('a', 'b').catch(() => {});
+    await api.auth.me().catch(() => {});
     expect(onUnauthorized).toHaveBeenCalledOnce();
   });
 

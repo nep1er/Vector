@@ -9,7 +9,7 @@ it('веб-точка входа монтирует приложение и пе
   container.id = 'root';
   document.body.appendChild(container);
   window.history.replaceState(null, '', '/projects/71');
-  const fetchMock = vi.fn();
+  const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 401 }));
   vi.stubGlobal('fetch', fetchMock);
   const root = vi.mocked(createRoot);
   try {
@@ -17,7 +17,7 @@ it('веб-точка входа монтирует приложение и пе
     expect(root).toHaveBeenCalledWith(container);
     expect(await screen.findByRole('button', { name: 'Войти' })).toBeTruthy();
     expect(window.location.pathname).toBe('/login');
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/me', expect.objectContaining({ credentials: 'include' }));
   } finally {
     act(() => root.mock.results[0]?.value.unmount());
     container.remove();

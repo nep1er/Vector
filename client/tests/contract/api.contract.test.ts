@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { api, tokenStorage } from '../../src/api';
+import { api } from '../../src/api';
 
+const webHeaders = (headers: Record<string, string> = {}) => new Headers({ ...headers, 'X-Vector-Session': 'web' });
 const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
-  tokenStorage.set('fixture-token');
 });
 afterEach(() => {
   fetchMock.mockReset();
@@ -101,9 +101,9 @@ const requests: RequestCase[] = [
 it.each(requests)('%s использует ожидаемый метод, адрес и тело', async (_title, run, method, path, body) => {
   fetchMock.mockResolvedValue(new Response(JSON.stringify({ value: 1 })));
   expect(await run()).toEqual({ value: 1 });
-  const headers = { Authorization: 'Bearer fixture-token', ...(body !== undefined && { 'Content-Type': 'application/json' }) };
+  const headers = webHeaders(body === undefined ? {} : { 'Content-Type': 'application/json' });
   expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api' + path,
-    { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    { method, credentials: 'include', headers, body: body === undefined ? undefined : JSON.stringify(body) });
 });
 
 it('передаёт байты файла и кодирует кириллицу в заголовке', async () => {
@@ -112,9 +112,9 @@ it('передаёт байты файла и кодирует кириллиц�
   await api.storage.uploadFile(4, file);
   await api.kanban.uploadCardFile(50, file);
   for (const [call, path] of [[1, '/api/storage/4/upload'], [2, '/api/kanban/cards/50/files/upload']] as const) {
-    expect(fetchMock).toHaveBeenNthCalledWith(call, path, { method: 'POST', body: file, headers: {
-      Authorization: 'Bearer fixture-token', 'Content-Type': 'text/plain', 'X-File-Name': '%D0%9F%D0%BB%D0%B0%D0%BD.txt',
-    } });
+    expect(fetchMock).toHaveBeenNthCalledWith(call, path, { method: 'POST', credentials: 'include', body: file, headers: webHeaders({
+      'Content-Type': 'text/plain', 'X-File-Name': '%D0%9F%D0%BB%D0%B0%D0%BD.txt',
+    }) });
   }
 });
 
@@ -126,7 +126,7 @@ it('возвращает отчёт 422 для архива и сообщает 
     .mockRejectedValueOnce(new TypeError('network'));
   expect(await api.extensions.validate(archive)).toEqual(details);
   expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/extensions?dryRun=1', {
-    method: 'POST', headers: { Authorization: 'Bearer fixture-token', 'Content-Type': 'application/zip' }, body: archive,
+    method: 'POST', credentials: 'include', headers: webHeaders({ 'Content-Type': 'application/zip' }), body: archive,
   });
   await expect(api.extensions.upload(archive)).rejects.toMatchObject({ status: 403, message: 'Запрещено' });
   await expect(api.extensions.upload(archive)).rejects.toMatchObject({ status: 0 });
@@ -149,7 +149,7 @@ it('скачивает файл с авторизацией, освобожда�
     .mockResolvedValueOnce(new Response('<p>Error</p>', { status: 500 }))
     .mockRejectedValueOnce(new TypeError('offline'));
   await api.kanban.downloadCardFile(19, 'План.txt');
-  expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/kanban/files/19/download', { headers: { Authorization: 'Bearer fixture-token' } });
+  expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/kanban/files/19/download', { credentials: 'include', headers: webHeaders() });
   expect(downloads).toEqual(['План.txt']);
   expect(create).toHaveBeenCalledOnce();
   expect(revoke).not.toHaveBeenCalled();

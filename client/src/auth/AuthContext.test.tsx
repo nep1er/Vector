@@ -8,7 +8,7 @@ vi.mock('../api', async (orig) => {
   const real = await orig<typeof import('../api')>();
   return {
     ...real,
-    api: { ...real.api, auth: { login: vi.fn(), register: vi.fn(), me: vi.fn() } },
+    api: { ...real.api, auth: { login: vi.fn(), register: vi.fn(), me: vi.fn(), logout: vi.fn() } },
   };
 });
 
@@ -21,19 +21,20 @@ function Probe() {
 const mount = () => render(<AuthProvider><Probe /></AuthProvider>);
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  auth.me.mockRejectedValue(new Error('Нет сессии'));
+  vi.mocked(api.auth.logout).mockResolvedValue({ message: 'Выход выполнен' });
   tokenStorage.clear();
 });
 
 describe('AuthProvider', () => {
-  it('без токена — гость, загрузки нет', () => {
+  it('без cookie сервер возвращает гостевой режим', async () => {
     mount();
-    expect(screen.getByTestId('s').textContent).toBe('guest');
-    expect(auth.me).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId('s').textContent).toBe('guest'));
+    expect(auth.me).toHaveBeenCalledOnce();
   });
 
-  it('с токеном при старте узнаёт пользователя', async () => {
-    tokenStorage.set('t');
+  it('при старте узнаёт пользователя по cookie', async () => {
     auth.me.mockResolvedValue({ id: 1, username: 'anna' });
     mount();
     expect(screen.getByTestId('s').textContent).toBe('loading');
@@ -41,30 +42,32 @@ describe('AuthProvider', () => {
   });
 
   it('недействительный токен стирается', async () => {
-    tokenStorage.set('bad');
+    localStorage.setItem('vector_token', 'bad');
     auth.me.mockRejectedValue(new Error('401'));
     mount();
     await waitFor(() => expect(screen.getByTestId('s').textContent).toBe('guest'));
-    expect(tokenStorage.get()).toBeNull();
+    expect(localStorage.getItem('vector_token')).toBeNull();
   });
 
-  it('login сохраняет токен и подтягивает профиль', async () => {
-    auth.login.mockResolvedValue({ token: 'new' });
-    auth.me.mockResolvedValue({ id: 2, username: 'boris' });
+  it('login принимает профиль из ответа', async () => {
+    auth.login.mockResolvedValue({ user: { id: 2, username: 'boris' } });
     mount();
+    await waitFor(() => expect(screen.getByTestId('s').textContent).toBe('guest'));
     await act(() => ctx.login('b@b.b', 'pw'));
-    expect(tokenStorage.get()).toBe('new');
+    expect(localStorage.getItem('vector_token')).toBeNull();
     expect(screen.getByTestId('s').textContent).toBe('boris');
   });
 
-  it('register сохраняет токен и пользователя; logout очищает всё', async () => {
-    auth.register.mockResolvedValue({ token: 'r', user: { id: 3, username: 'vera' } });
+  it('register открывает сессию, logout завершает её на сервере', async () => {
+    auth.register.mockResolvedValue({ user: { id: 3, username: 'vera' } });
     mount();
+    await waitFor(() => expect(screen.getByTestId('s').textContent).toBe('guest'));
     await act(() => ctx.register('vera', 'v@v.v', 'secret1'));
     expect(screen.getByTestId('s').textContent).toBe('vera');
     act(() => ctx.updateUser({ username: 'vera2' }));
     expect(screen.getByTestId('s').textContent).toBe('vera2');
-    act(() => ctx.logout());
+    await act(() => ctx.logout());
+    expect(api.auth.logout).toHaveBeenCalledOnce();
     expect(screen.getByTestId('s').textContent).toBe('guest');
     expect(tokenStorage.get()).toBeNull();
   });

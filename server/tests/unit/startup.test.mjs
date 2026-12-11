@@ -4,6 +4,7 @@ import { mock, test } from 'node:test';
 
 test('запуск использует настроенный порт и сообщает адрес документации', async (t) => {
   process.env.PORT = '43123';
+  process.env.JWT_SECRET = 'vector-startup-test-secret';
   const listen = t.mock.fn((_port, started) => started());
   const log = t.mock.method(console, 'log', () => {});
   const stub = mock.module(new URL('../../app.js', import.meta.url).href, { defaultExport: { listen } });

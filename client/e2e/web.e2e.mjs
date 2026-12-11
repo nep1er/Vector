@@ -156,6 +156,14 @@ test('WEB-01: отказ при неверном пароле, повторны�
     assert.equal(await driver.getCurrentUrl(), http.url + '/login');
     await submitLogin(driver, email, password);
     assert.equal(await (await visible(driver, '.page-head h1')).getText(), 'Проекты');
+    assert.equal(await driver.executeScript("return localStorage.getItem('vector_token')"), null);
+    await driver.get(http.url + '/api/auth/me');
+    const cookie = await driver.manage().getCookie('vector_session');
+    assert.equal(cookie?.httpOnly, true);
+    assert.equal(cookie.path, '/api');
+    assert.equal(await driver.executeScript("return document.cookie.includes('vector_session=')"), false);
+    await driver.get(http.url + '/');
+    await visible(driver, '.page-head h1');
     await (await visible(driver, '.user-btn')).click();
     const logout = await visible(driver, '.user-menu [role="menuitem"]:last-child');
     assert.equal(await logout.getText(), 'Выйти');

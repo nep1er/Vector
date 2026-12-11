@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { UserRepository } from '../db/UserRepository.js';
 import { authMiddleware, generateToken } from '../middleware/authMiddleware.js';
+import { clearWebSession, isWebSession, setWebSession } from '../middleware/webSession.js';
 import { sendError } from '../utils/httpError.js';
 import { IMAGE_EXT, IMAGE_SIGNATURES } from '../utils/images.js';
 
@@ -87,6 +88,10 @@ router.post('/register', async (req, res) => {
     const newUser = await UserRepository.createUser(username, email, hashPassword);
     const token = generateToken(newUser.id, newUser.email);
 
+    if (isWebSession(req)) {
+      setWebSession(res, token);
+      return res.status(201).json({ user: newUser });
+    }
     return res.status(201).json({ token, user: newUser });
   } catch (error) {
     return sendError(res, error, 'Ошибка при регистрации пользователя');
@@ -139,8 +144,9 @@ router.post('/login', async (req, res) => {
 
     const token = generateToken(user.id, user.email);
 
+    if (isWebSession(req)) setWebSession(res, token);
     return res.json({
-      token,
+      ...(!isWebSession(req) && { token }),
       user: {
         id: user.id,
         username: user.username,
@@ -169,6 +175,12 @@ router.post('/login', async (req, res) => {
  *       500:
  *         description: Ошибка сервера
  */
+router.post('/logout', (req, res) => {
+  if (!isWebSession(req)) return res.status(403).json({ message: 'Запрос не подтверждён веб-клиентом' });
+  clearWebSession(res);
+  return res.json({ message: 'Выход выполнен' });
+});
+
 router.get('/me', authMiddleware, async (req, res) => {
   try {
     const user = await UserRepository.findById(req.user.id);
@@ -395,6 +407,7 @@ router.delete('/account', authMiddleware, async (req, res) => {
   try {
     const user = await UserRepository.findById(req.user.id);
     await UserRepository.deleteUser(req.user.id);
+    if (isWebSession(req)) clearWebSession(res);
     await removeLocalAvatar(user?.avatar_url);
     res.json({ message: 'Ваш аккаунт и все связанные записи успешно удалены' });
   } catch (e) {

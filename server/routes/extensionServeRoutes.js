@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
+import { jwtSecret } from '../middleware/webSession.js';
 import { ExtensionRepository } from '../db/ExtensionRepository.js';
 import { FILE_TYPES, extOf } from '../utils/extensionPackage.js';
 import { resolveVersionFile } from '../utils/extensionStore.js';
@@ -53,7 +54,7 @@ router.get('/ext/:versionId/*path', async (req, res) => {
 router.get('/extp/:token/:versionId/*path', async (req, res) => {
   try {
     const vid = Number(req.params.versionId);
-    const t = jwt.verify(req.params.token, process.env.JWT_SECRET || 'fallback_secret_key');
+    const t = jwt.verify(req.params.token, jwtSecret(), { algorithms: ['HS256'] });
     if (t.typ !== 'extpreview' || t.vid !== vid) return res.status(403).send('Forbidden');
     send(res, vid, relOf(req.params.path));
   } catch {

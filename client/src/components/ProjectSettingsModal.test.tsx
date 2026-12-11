@@ -14,7 +14,14 @@ const project: ProjectDetails = { id: 1, title: 'Vector', description: 'План
 const reader: ProjectRole = { id: 2, project_id: 1, name: 'Читатель', rights: ['READ'] };
 const writer: ProjectRole = { id: 3, project_id: 1, name: 'Участник', rights: ['WRITE'] };
 const people = [{ ...members[0], roles: [reader] }, { ...members[1], roles: [reader, writer] }];
-const invite: Invitation = { id: 91, project_id: 1, invitee: 'Новый участник', invitee_email: 'new@example.test' } as Invitation;
+const invite: Invitation = {
+  id: 91,
+  created_at: '2026-03-08T12:00:00Z',
+  invitee: 'Новый участник',
+  invitee_email: 'new@example.test',
+  invitee_avatar_url: null,
+  inviter_name: 'Анна',
+};
 const modal = () => within(screen.getByRole('dialog'));
 const click = (name: string | RegExp) => fireEvent.click(modal().getByRole('button', { name }));
 const change = (element: HTMLElement, value: string) => fireEvent.change(element, { target: { value } });

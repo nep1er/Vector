@@ -1,4 +1,7 @@
 import app from './app.js';
+import { jwtSecret } from './middleware/webSession.js';
+
+jwtSecret();
 
 const PORT = process.env.PORT || 5000;
 

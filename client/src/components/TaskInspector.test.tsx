@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from '../api';
 import { root, tag, todo } from '../test/kanban';
+import type { TaskNode } from '../types';
 import TaskInspector from './TaskInspector';
 
 const manager = { id: 21, project_id: 1, name: 'Руководитель', rights: ['EXECUTE'] };
@@ -14,7 +15,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-function open(canEdit = true, selected = task) {
+function open(canEdit = true, selected: TaskNode = task) {
   const onChanged = vi.fn(async () => {});
   const onClose = vi.fn();
   const onOpen = vi.fn();

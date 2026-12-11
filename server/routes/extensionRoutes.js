@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { ExtensionRepository } from '../db/ExtensionRepository.js';
 import { PlatformRepository } from '../db/PlatformRepository.js';
 import { authMiddleware } from '../middleware/authMiddleware.js';
+import { jwtSecret } from '../middleware/webSession.js';
 import { requirePlatformRole } from '../middleware/platformMiddleware.js';
 import { checkProjectAccess } from '../middleware/rbacMiddleware.js';
 import { analyzePackage, LIMITS, PERMISSIONS } from '../utils/extensionPackage.js';
@@ -153,7 +154,7 @@ router.post('/extensions/versions/:versionId/preview-token', authMiddleware, wra
   if (!v) throw new Error('404: Версия не найдена');
   const role = await PlatformRepository.getRole(req.user.id);
   if (v.author_id !== req.user.id && !role) throw new Error('403: Нет доступа');
-  const token = jwt.sign({ typ: 'extpreview', vid }, process.env.JWT_SECRET || 'fallback_secret_key', { expiresIn: '10m' });
+  const token = jwt.sign({ typ: 'extpreview', vid }, jwtSecret(), { expiresIn: '10m' });
   res.json({ token });
 }));
 

@@ -10,6 +10,8 @@ export default function UserMenu() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+  const [loggingOut, setLoggingOut] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -55,14 +57,24 @@ export default function UserMenu() {
           <button
             className="menu-item"
             role="menuitem"
-            onClick={() => {
-              logout();
-              navigate('/login');
+            disabled={loggingOut}
+            onClick={async () => {
+              setLoggingOut(true);
+              setLogoutError('');
+              try {
+                await logout();
+                navigate('/login');
+              } catch {
+                setLogoutError('Не удалось выйти. Повторите попытку.');
+              } finally {
+                setLoggingOut(false);
+              }
             }}
           >
             <Icon name="logout" />
             Выйти
           </button>
+          {logoutError && <p role="alert">{logoutError}</p>}
         </div>
       )}
 

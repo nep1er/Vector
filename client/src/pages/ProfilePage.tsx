@@ -146,7 +146,7 @@ export default function ProfilePage() {
     e.preventDefault();
     run(async () => {
       await api.auth.deleteAccount();
-      logout();
+      await logout();
       navigate('/login', { replace: true });
     });
   };
